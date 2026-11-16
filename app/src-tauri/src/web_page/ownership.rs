@@ -295,8 +295,10 @@ fn find_roots(path: &Path, owner: &Owner, system: &System) -> WebResult<Vec<Memb
             && if owner.probe {
                 process.cmd().iter().any(|arg| arg == "--app-engine-probe")
             } else {
-                process.cmd().iter().any(|arg| arg == "--process-web-page-stdin")
-                    && process.cmd().windows(2).any(|pair| pair[0] == "-m" && pair[1] == "worker_core")
+                process.cmd().iter().any(|arg| arg == "--save-web-page-stdin")
+                    && process.cmd().iter().any(|arg| {
+                        arg.to_string_lossy().replace('\\', "/").ends_with(crate::WORKER_TS_ENTRY)
+                    })
             };
         if browser || worker {
             let member = Member::read(process)?;

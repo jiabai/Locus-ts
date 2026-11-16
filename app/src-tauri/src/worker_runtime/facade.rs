@@ -298,8 +298,12 @@ mod typed_job_policy_tests {
         );
         assert!(matches!(request.progress, ProgressRoute::Worker));
         assert_eq!(
-            request.command.args,
-            vec!["-m", "worker_core", "--request-stdin"]
+            request.command.program,
+            crate::bundled_deno_path(&paths.resource_dir)
+        );
+        assert_eq!(
+            request.command.args.last().map(String::as_str),
+            Some("--request-stdin")
         );
         assert_eq!(request.command.stdin_payload.as_deref(), Some(payload));
         assert_eq!(resolver_calls.get(), 0);
@@ -336,8 +340,12 @@ mod typed_job_policy_tests {
         );
         assert!(matches!(request.progress, ProgressRoute::Worker));
         assert_eq!(
-            request.command.args,
-            vec!["-m", "worker_core", "--process-local-media-stdin"]
+            request.command.program,
+            crate::bundled_deno_path(&paths.resource_dir)
+        );
+        assert_eq!(
+            request.command.args.last().map(String::as_str),
+            Some("--process-local-media-stdin")
         );
         assert_eq!(request.command.stdin_payload.as_deref(), Some(payload));
         assert_eq!(resolver_calls.get(), 0);
@@ -380,8 +388,12 @@ mod typed_job_policy_tests {
         assert_watchdog_policy(request.operation, None, Duration::from_secs(3 * 60));
         assert!(matches!(request.progress, ProgressRoute::None));
         assert_eq!(
-            request.command.args,
-            vec!["-m", "worker_core", "--resolve-source-stdin"]
+            request.command.program,
+            crate::bundled_deno_path(&paths.resource_dir)
+        );
+        assert_eq!(
+            request.command.args.last().map(String::as_str),
+            Some("--resolve-source-stdin")
         );
         assert_eq!(request.command.stdin_payload.as_deref(), Some(payload));
         assert_eq!(resolver_calls.get(), 0);
@@ -411,8 +423,12 @@ mod typed_job_policy_tests {
         );
         assert!(matches!(request.progress, ProgressRoute::Worker));
         assert_eq!(
-            request.command.args,
-            vec!["-m", "worker_core", "--retry-insights-stdin"]
+            request.command.program,
+            crate::bundled_deno_path(&paths.resource_dir)
+        );
+        assert_eq!(
+            request.command.args.last().map(String::as_str),
+            Some("--retry-insights-stdin")
         );
         assert_eq!(request.command.stdin_payload.as_deref(), Some(payload));
         assert_eq!(resolver_calls.get(), 1);

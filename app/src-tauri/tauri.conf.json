@@ -41,14 +41,10 @@
     "active": true,
     "targets": ["nsis", "dmg"],
     "resources": [
-      "resources/python/**/*",
-      "resources/worker/**/*",
       "resources/worker-ts/**/*",
       "resources/bin/**/*",
       "resources/web/**/*",
-      "resources/webview-host/**/*",
-      "resources/pyproject.toml",
-      "resources/.env.template"
+      "resources/webview-host/**/*"
     ],
     "windows": {
       "nsis": {

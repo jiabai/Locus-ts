@@ -27,7 +27,7 @@ fn hide(command: &mut Command) {
 }
 
 #[test]
-#[ignore = "Requires the built native helper and bundled Python runtime"]
+#[ignore = "Requires the built native helper and bundled Deno worker runtime"]
 fn native_session_records_real_helper_and_retains_live_profile() {
     let (paths, helper) = context();
     let session = session(&paths, &helper);
@@ -50,7 +50,7 @@ fn native_session_records_real_helper_and_retains_live_profile() {
 }
 
 #[test]
-#[ignore = "Runs the formal bundled Python CLI and requires the built native helper"]
+#[ignore = "Runs the bundled Deno worker CLI and requires the built native helper"]
 fn native_session_recovers_actual_atomic_save_after_stdout_interruption() {
     let (paths, helper) = context();
     let session = session(&paths, &helper);
@@ -68,13 +68,16 @@ fn native_session_recovers_actual_atomic_save_after_stdout_interruption() {
             "text": article.text, "markdown": article.markdown },
     });
     let output = paths.output_root().unwrap();
-    let mut command = Command::new(crate::bundled_python_path(&paths.resource_dir));
-    command.args(["-m", "worker_core", "--save-web-page-stdin", "--web-operation-id",
-        &session.owner.operation_id]).env_clear()
-        .env("PYTHONPATH", Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worker").canonicalize().unwrap())
-        .env("PYTHONUTF8", "1").env("PYTHONDONTWRITEBYTECODE", "1").env("PYTHONNOUSERSITE", "1")
+    let launch = crate::worker_launch(&paths.resource_dir, crate::WORKER_TS_ENTRY);
+    let mut command = Command::new(&launch.program);
+    command.args(launch.args(&["--save-web-page-stdin", "--web-operation-id",
+        &session.owner.operation_id])).env_clear()
         .env("APP_OUTPUT_DIR", &output).env("APP_CACHE_DIR", paths.cache_root().unwrap())
+        .env("APP_RESOURCE_DIR", &paths.resource_dir).env("APP_ALLOW_REAL_ASR", "0")
         .current_dir(&paths.user_data_dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    for (key, value) in crate::worker_runtime_bootstrap_env(&paths).unwrap() {
+        command.env(key, value);
+    }
     for key in ["HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOMEDRIVE", "HOMEPATH",
         "TEMP", "TMP", "TMPDIR"] {
         command.env(key, &paths.user_data_dir);
@@ -119,7 +122,7 @@ fn native_session_recovers_actual_atomic_save_after_stdout_interruption() {
 }
 
 #[test]
-#[ignore = "Requires the built native helper and bundled Python runtime"]
+#[ignore = "Requires the built native helper and bundled Deno worker runtime"]
 fn native_session_rejects_replaced_owner_and_preserves_material() {
     let (paths, helper) = context();
     let session = session(&paths, &helper);
@@ -135,7 +138,7 @@ fn native_session_rejects_replaced_owner_and_preserves_material() {
 }
 
 #[test]
-#[ignore = "Requires the built native helper and bundled Python runtime"]
+#[ignore = "Requires the built native helper and bundled Deno worker runtime"]
 fn native_session_deadline_retains_identity_and_allows_cleanup_retry() {
     let (paths, helper) = context();
     let session = session(&paths, &helper);

@@ -256,16 +256,13 @@ test("the release bundle ships the worker-ts runtime and the repo pins the Deno 
   assert.ok(installer.includes("WORKER_TS_RESOURCE_DIR"), "the installer must use the shared resource dir name");
 });
 
-test("the installer only skips the worker-ts runtime when the dependencies are absent", async () => {
-  const { parseArgs } = await import("../build-installer.mjs");
-
-  assert.equal(parseArgs(["--target", "windows-x64"]).requireWorkerTs, false);
-  assert.equal(parseArgs(["--require-worker-ts"]).requireWorkerTs, true);
-
-  // 过渡期必须有明确提示，否则「跳过组装」会悄悄产出只带 Python 的包。
+test("the installer requires the worker-ts runtime and has no Python fallback", async () => {
   const installer = await readFile(join(repoRoot, "scripts", "build-installer.mjs"), "utf8");
-  assert.ok(installer.includes("this package will use the Python worker"));
-  assert.ok(installer.includes("--require-worker-ts"));
+
+  assert.ok(installer.includes("worker-ts/node_modules is missing"));
+  assert.ok(!installer.includes("this package will use the Python worker"));
+  assert.ok(!installer.includes("--require-worker-ts"));
+  assert.ok(!installer.includes("pip install"));
 });
 
 test("the Rust host injects the bundled yt-dlp path into the Deno worker environment", async () => {

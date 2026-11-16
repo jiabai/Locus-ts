@@ -102,23 +102,24 @@ fn damaged_ownership_and_replaced_directory_are_retained() {
 }
 
 #[test]
-#[ignore = "requires actual bundled Python and permission to terminate owned child processes"]
-fn interrupted_owner_recovery_terminates_only_recorded_real_python() {
+#[ignore = "requires the bundled Deno runtime and permission to terminate owned child processes"]
+fn interrupted_owner_recovery_terminates_only_recorded_real_child() {
     use std::process::{Command, Stdio};
     const FIXTURE: &str = "APP_OWNERSHIP_FIXTURE";
     const FOREIGN: &str = "APP_OWNERSHIP_FOREIGN";
     const BEFORE_RECORD: &str = "APP_OWNERSHIP_BEFORE_RECORD";
-    const NAME: &str = "web_page::ownership::tests::interrupted_owner_recovery_terminates_only_recorded_real_python";
-    let python = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/python")
-        .join(if cfg!(windows) { "python.exe" } else { "bin/python3" }).canonicalize().unwrap();
+    const NAME: &str = "web_page::ownership::tests::interrupted_owner_recovery_terminates_only_recorded_real_child";
+    let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
+    let deno = crate::bundled_deno_path(&resources);
+    assert!(deno.is_file(), "the bundled Deno runtime is required");
     if std::env::var_os(FOREIGN).is_some() { std::thread::sleep(Duration::from_secs(60)); return; }
     if let Some(cache) = std::env::var_os(FIXTURE) {
         let cache = PathBuf::from(cache);
         fs::create_dir(cache.join("component")).unwrap();
         let id = uuid::Uuid::new_v4().to_string();
-        let owned = OwnedWorkspace::new(&cache, &id, &python, &python, &cache.join("component"), true).unwrap();
-        let mut command = Command::new(&python);
-        command.args(["-I", "-S", "-B", "-c", "import time; time.sleep(60)", "--web-operation-id", &id, "--app-engine-probe"])
+        let owned = OwnedWorkspace::new(&cache, &id, &deno, &deno, &cache.join("component"), true).unwrap();
+        let mut command = Command::new(&deno);
+        command.args(["eval", "setTimeout(() => {}, 60000)"])
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x0800_0000); }
         #[cfg(unix)] { use std::os::unix::process::CommandExt; command.process_group(0); }
@@ -145,8 +146,8 @@ fn interrupted_owner_recovery_terminates_only_recorded_real_python() {
     let ready: serde_json::Value = serde_json::from_slice(&fs::read(cache.join("ready.json")).expect("actual owner wrote its receipt")).unwrap();
     let child_pid = Pid::from_u32(ready["pid"].as_u64().unwrap() as u32);
     let path = PathBuf::from(ready["workspace"].as_str().unwrap());
-    let mut unrelated = Command::new(&python);
-    unrelated.args(["-I", "-S", "-B", "-c", "import time; time.sleep(60)"])
+    let mut unrelated = Command::new(&deno);
+    unrelated.args(["eval", "setTimeout(() => {}, 60000)"])
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; unrelated.creation_flags(0x0800_0000); }
     let mut unrelated = unrelated.spawn().unwrap();
@@ -195,14 +196,14 @@ fn interrupted_owner_recovery_terminates_only_recorded_real_python() {
 }
 
 #[test]
-#[ignore = "requires actual bundled Python and permission to terminate owned child processes"]
-fn exited_root_receipt_never_adopts_a_new_python_with_the_same_operation() {
+#[ignore = "requires the bundled Deno runtime and permission to terminate owned child processes"]
+fn exited_root_receipt_never_adopts_a_new_child_with_the_same_operation() {
     use std::process::{Command, Stdio};
     let cache = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../build/web-ownership").join(uuid::Uuid::new_v4().to_string());
     fs::create_dir_all(&cache).unwrap();
     let cache = cache.canonicalize().unwrap();
     let mut creator = Command::new(std::env::current_exe().unwrap());
-    creator.args(["--exact", "web_page::ownership::tests::interrupted_owner_recovery_terminates_only_recorded_real_python", "--ignored", "--nocapture"])
+    creator.args(["--exact", "web_page::ownership::tests::interrupted_owner_recovery_terminates_only_recorded_real_child", "--ignored", "--nocapture"])
         .env("APP_OWNERSHIP_FIXTURE", &cache)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; creator.creation_flags(0x0800_0000); }
@@ -223,7 +224,7 @@ fn exited_root_receipt_never_adopts_a_new_python_with_the_same_operation() {
     }
     assert!(records.iter().all(|member| member.alive(&processes()).is_ok_and(|value| value.is_none())));
     let mut replacement = Command::new(&workspace.owner.worker.path);
-    replacement.args(["-I", "-S", "-B", "-c", "import time; time.sleep(60)", "--web-operation-id", &workspace.owner.operation_id, "--app-engine-probe"])
+    replacement.args(["eval", "setTimeout(() => {}, 60000)"])
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; replacement.creation_flags(0x0800_0000); }
     #[cfg(unix)] { use std::os::unix::process::CommandExt; replacement.process_group(0); }

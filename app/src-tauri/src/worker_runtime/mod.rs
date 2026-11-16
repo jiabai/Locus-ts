@@ -169,15 +169,14 @@ mod tests {
         assert_eq!(request.operation, WorkerOperation::DownloadAsrModel);
         assert!(matches!(request.progress, ProgressRoute::AsrModelDownload));
         assert_eq!(
-            request.command.args,
-            vec![
-                "-m",
-                "worker_core",
-                "--download-asr-model",
-                "--asr-model",
-                "iic/SenseVoiceSmall-onnx",
-            ]
+            request.command.program,
+            crate::bundled_deno_path(&paths.resource_dir)
         );
+        assert_eq!(
+            request.command.args.last().map(String::as_str),
+            Some("iic/SenseVoiceSmall-onnx")
+        );
+        assert!(request.command.args.iter().any(|arg| arg == "--download-asr-model"));
         assert_eq!(request.command.stdin_payload, None);
         assert_eq!(
             request.command.env_map().get("APP_MODEL_DIR"),
@@ -207,7 +206,6 @@ mod tests {
             "WorkerInvocation",
             "WorkerRunRequest",
             "build_model_download_command_spec",
-            "bundled_python_path",
             "prepend_to_path",
         ] {
             assert!(

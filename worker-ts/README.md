@@ -280,4 +280,4 @@ golden fixture 在 `tests/fixtures/`，由 `work/ai-spike/prompts_golden.py`、
   `work/interop/draft-cli-smoke.mjs` 用 Python 官方 `mcp` 包起的真实端点验证跨语言往返。
 - `insights` 会切块并用 `submit_insights` 交付，`sourceChunkId` 必须是本次真实存在的块 id；
   偏好快照在模型调用之前落盘，提示词与落盘文件都和 Python 逐字节相同。
-- 发行包仍保留 Python 运行时的两处入口：`--download-runtime-component`（PyTorch 按需组件，TS 无此模式）与 native web session 的运行时指纹；撤掉随包 Python 前必须迁走，见执行计划的剩余项。
+- 发行包只带 `resources/worker-ts/` 这一套 worker；`scripts/build-installer.mjs` 在 `worker-ts/node_modules` 缺失时直接失败，宿主固定用随包 Deno 启动。

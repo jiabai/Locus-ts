@@ -23,11 +23,9 @@ jobs:
             runner: macos-15
             target: aarch64-apple-darwin
             arch: arm64
-            python_archive: FRAMEQ_PYTHON_STANDALONE_URL_ARM64
             ffmpeg_archive: FRAMEQ_FFMPEG_ARCHIVE_URL_ARM64
             ffprobe_archive: FRAMEQ_FFPROBE_ARCHIVE_URL_ARM64
     env:
-      APP_PYTHON_STANDALONE_URL: ${{ secrets[matrix.python_archive] }}
       APP_FFMPEG_ARCHIVE_URL: ${{ secrets[matrix.ffmpeg_archive] }}
       APP_FFPROBE_ARCHIVE_URL: ${{ secrets[matrix.ffprobe_archive] }}
     steps:
@@ -58,6 +56,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix app
 
+      - name: Install worker dependencies
+        run: npm ci --prefix worker-ts
+
       - name: Build isolated system WebView host and test native protocol
         run: |
           node scripts/build-system-webview-host.mjs --target ${{ matrix.platform }}
@@ -72,7 +73,6 @@ jobs:
       - name: Confirm required runtime archives are configured
         run: |
           for variable in \
-            APP_PYTHON_STANDALONE_URL \
             APP_FFMPEG_ARCHIVE_URL \
             APP_FFPROBE_ARCHIVE_URL
           do
@@ -84,9 +84,6 @@ jobs:
 
       - name: Prepare bundled runtime resources
         run: node scripts/build-installer.mjs --target ${{ matrix.platform }} --skip-tauri-build
-
-      - name: Verify packaged worker matches canonical source
-        run: node scripts/verify-packaged-worker.mjs
 
       - name: Build internal macOS app bundle
         run: >-
@@ -110,11 +107,11 @@ jobs:
           test -f "$BIN"
           file "$BIN"
           test "$(lipo -archs "$BIN")" = "${{ matrix.arch }}"
-          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$RES/worker" "$RES/python/bin/python3" -c "import funasr_onnx, modelscope, onnxruntime, yt_dlp; import worker_core; print('bundled runtime import OK')"
-          test -f "$RES/python/runtime-manifest.json"
           DENO_NO_UPDATE_CHECK=1 DENO_DIR="$RUNNER_TEMP/app-deno-cache" "$RES/bin/deno" eval "console.log('bundled deno OK')"
-          if find "$RES" \( -name __pycache__ -o -name '*.pyc' \) | grep -q .; then
-            echo "Packaged runtime smoke test mutated the app bundle." >&2
+          test -f "$RES/worker-ts/src/cli.ts"
+          test -d "$RES/worker-ts/node_modules"
+          if find "$RES" \( -name python -o -name python3 -o -name 'python*.exe' -o -name __pycache__ -o -name '*.pyc' \) | grep -q .; then
+            echo "Packaged resources must not contain a Python runtime." >&2
             exit 1
           fi
           codesign --verify --deep --strict --verbose=4 "$APP"

@@ -83,9 +83,7 @@ pub(crate) fn normalize_resource_dir(resource_dir: PathBuf) -> PathBuf {
 }
 
 fn resource_dir_has_runtime(resource_dir: &Path) -> bool {
-    bundled_python_path(resource_dir).is_file()
-        || resource_dir.join("worker").is_dir()
-        || resource_dir.join("bin").is_dir()
+    worker_ts_root(resource_dir).is_dir() || resource_dir.join("bin").is_dir()
 }
 
 pub(crate) fn ensure_runtime_dirs(paths: &RuntimePaths) -> Result<(), String> {
@@ -100,14 +98,6 @@ pub(crate) fn ensure_runtime_dirs(paths: &RuntimePaths) -> Result<(), String> {
 pub(crate) fn ensure_config_dirs(paths: &RuntimePaths) -> Result<(), String> {
     fs::create_dir_all(paths.user_data_dir.join(DESKTOP_LOG_DIR_NAME))
         .map_err(|error| error.to_string())
-}
-
-pub(crate) fn bundled_python_path(resource_dir: &Path) -> PathBuf {
-    if cfg!(windows) {
-        resource_dir.join("python").join("python.exe")
-    } else {
-        resource_dir.join("python").join("bin").join("python3")
-    }
 }
 
 /// 随包 Deno：`resources/bin/deno[.exe]`，与安装包脚本下载的那一份同路径。
@@ -134,7 +124,7 @@ pub(crate) fn worker_ts_root(resource_dir: &Path) -> PathBuf {
 }
 
 pub(crate) const WORKER_TS_ENTRY: &str = "src/cli.ts";
-/// 独立的存储校验入口（`python -m worker_core.storage_validation` 的 TS 等价物）。
+/// 独立的存储校验入口：探针不走线协议结果形状，单独一个脚本入口。
 pub(crate) const WORKER_TS_STORAGE_VALIDATION_ENTRY: &str = "src/storage-validation-main.ts";
 pub(crate) const DENO_DIR_ENV: &str = "DENO_DIR";
 pub(crate) const DENO_NO_UPDATE_CHECK_ENV: &str = "DENO_NO_UPDATE_CHECK";
@@ -154,52 +144,32 @@ const WORKER_TS_DENO_PERMISSIONS: &[&str] = &[
 ];
 
 /// 一次 worker 启动所需的程序与前置参数。
-///
-/// 发行包里同时存在两代 worker：Python（`resources/python` + `resources/worker`）与
-/// TypeScript（`resources/bin/deno` + `resources/worker-ts`）。资源齐全时优先用 TypeScript，
-/// 缺失时回落到 Python，这样未重新打包的开发环境照旧可用，而发行包不需要两套分支。
 #[derive(Clone, Debug)]
 pub(crate) struct WorkerLaunch {
     pub(crate) program: PathBuf,
-    /// Deno：`run --config <deno.json> <权限> <cli.ts>`；Python：空（`-m <module>` 由调用点拼）。
+    /// `run --config <deno.json> <权限> <entry>`。
     pub(crate) runtime_args: Vec<String>,
-    pub(crate) uses_deno: bool,
 }
 
 impl WorkerLaunch {
-    /// 拼出一条完整的 worker 参数序列。
-    ///
-    /// `python_module` 只在 Python 分支使用，让 `storage_validation` 这类独立入口保持
-    /// `-m worker_core.storage_validation`；Deno 分支只追加模式参数。
-    pub(crate) fn args(&self, python_module: &str, mode_args: &[&str]) -> Vec<String> {
-        let mut args = if self.uses_deno {
-            self.runtime_args.clone()
-        } else {
-            vec!["-m".to_string(), python_module.to_string()]
-        };
+    /// 拼出一条完整的 worker 参数序列：Deno 运行前置参数 + 模式参数。
+    pub(crate) fn args(&self, mode_args: &[&str]) -> Vec<String> {
+        let mut args = self.runtime_args.clone();
         args.extend(mode_args.iter().map(|value| (*value).to_string()));
         args
     }
 }
 
 /// 随包 TypeScript worker 是否可用：四件必需资产（Deno、`src/cli.ts`、`deno.json`、
-/// `node_modules`）齐全才算数，缺一就回落到 Python。
+/// `node_modules`）齐全才算数。
 ///
 /// 只检查存在性、不检查版本，是为了让「打包脚本没跑」与「打包脚本跑失败」都表现为
-/// 明确的回落，而不是启动到一半才报一个看不懂的错误。
+/// 明确的 `WORKER_RUNTIME_UNAVAILABLE`，而不是启动到一半才报一个看不懂的错误。
 pub(crate) fn worker_ts_available(resource_dir: &Path) -> bool {
     bundled_deno_path(resource_dir).is_file()
         && worker_ts_root(resource_dir).join(WORKER_TS_ENTRY).is_file()
         && worker_ts_root(resource_dir).join("node_modules").is_dir()
         && worker_ts_root(resource_dir).join("deno.json").is_file()
-}
-
-pub(crate) fn python_worker_launch(resource_dir: &Path) -> WorkerLaunch {
-    WorkerLaunch {
-        program: bundled_python_path(resource_dir),
-        runtime_args: Vec::new(),
-        uses_deno: false,
-    }
 }
 
 pub(crate) fn deno_worker_launch(resource_dir: &Path, entry: &str) -> WorkerLaunch {
@@ -214,20 +184,13 @@ pub(crate) fn deno_worker_launch(resource_dir: &Path, entry: &str) -> WorkerLaun
     WorkerLaunch {
         program: bundled_deno_path(resource_dir),
         runtime_args,
-        uses_deno: true,
     }
 }
 
-/// 选取本次启动用的 worker。
-///
-/// `entry` 只对 Deno 分支有意义——Python 分支的入口由 `python_module` 决定，
-/// 这样 `storage_validation` 这类独立入口不必为两代 worker 各写一套分支。
+/// 选取本次启动用的 worker。`entry` 是 `worker-ts/` 内的入口，独立入口（存储校验）
+/// 与主入口共用同一套 Deno 参数。
 pub(crate) fn worker_launch(resource_dir: &Path, entry: &str) -> WorkerLaunch {
-    if worker_ts_available(resource_dir) {
-        deno_worker_launch(resource_dir, entry)
-    } else {
-        python_worker_launch(resource_dir)
-    }
+    deno_worker_launch(resource_dir, entry)
 }
 
 pub(crate) fn prepend_to_path(path: &Path) -> Result<String, String> {
@@ -242,32 +205,12 @@ pub(crate) fn path_to_env_string(path: impl AsRef<Path>) -> String {
     path.as_ref().to_string_lossy().replace('\\', "/")
 }
 
-/// Baseline environment every bundled worker Python process needs.
-///
-/// Real task commands (`worker_runtime::command`) and the BYOK connection
-/// probe (`llm_providers::run_probe`) spawn the same bundled interpreter, so
-/// these four entries live in one place instead of drifting between builders.
-pub(crate) fn worker_python_bootstrap_env(resource_dir: &Path) -> Result<Vec<(String, String)>, String> {
-    Ok(vec![
-        ("PYTHONPATH".to_string(), path_to_env_string(resource_dir.join("worker"))),
-        ("PYTHONUTF8".to_string(), "1".to_string()),
-        ("PYTHONIOENCODING".to_string(), "utf-8".to_string()),
-        ("PATH".to_string(), prepend_to_path(&resource_dir.join("bin"))?),
-    ])
-}
-
-/// 两代 worker 的共同基础环境：随包 `bin/` 放在 PATH 最前（ffmpeg、ffprobe、yt-dlp 都在那里）。
-///
-/// Deno 分支不需要任何 `PYTHON*`；它额外要 `DENO_DIR` 指到用户数据目录下，让模块缓存
-/// 落在自己的目录里（默认位置在 macOS/Linux 上是 `$HOME/.cache/deno`，发行包不该写那里），
-/// 并关掉更新检查以免启动时多一次网络请求。
+/// worker 的基础环境：随包 `bin/` 放在 PATH 最前（ffmpeg、ffprobe、yt-dlp 都在那里），
+/// `DENO_DIR` 指到用户数据目录下，让模块缓存落在自己的目录里（默认位置在 macOS/Linux
+/// 上是 `$HOME/.cache/deno`，发行包不该写那里），并关掉更新检查以免启动时多一次网络请求。
 pub(crate) fn worker_runtime_bootstrap_env(
     paths: &RuntimePaths,
-    uses_deno: bool,
 ) -> Result<Vec<(String, String)>, String> {
-    if !uses_deno {
-        return worker_python_bootstrap_env(&paths.resource_dir);
-    }
     let mut env = vec![
         (
             "PATH".to_string(),
@@ -291,7 +234,7 @@ pub(crate) fn worker_runtime_bootstrap_env(
 #[cfg(test)]
 mod tests {
     use super::{
-        bundled_python_path, bundled_ytdlp_path, ensure_config_dirs, ensure_runtime_dirs,
+        bundled_deno_path, bundled_ytdlp_path, ensure_config_dirs, ensure_runtime_dirs,
         normalize_resource_dir, worker_runtime_bootstrap_env, RuntimePaths, LEGACY_TEMP_DIR_NAME,
         YTDLP_PATH_ENV,
     };
@@ -337,10 +280,10 @@ mod tests {
         let root = temp_dir("normalize_resource_dir_uses_packaged_resources_subdir");
         let install_root = root.join("Locus");
         let resources = install_root.join("resources");
-        let python = bundled_python_path(&resources);
-        fs::create_dir_all(python.parent().expect("packaged python parent"))
-            .expect("create packaged python dir");
-        fs::write(python, "python").expect("write python");
+        let deno = bundled_deno_path(&resources);
+        fs::create_dir_all(deno.parent().expect("packaged deno parent"))
+            .expect("create packaged deno dir");
+        fs::write(deno, "deno").expect("write deno");
 
         assert_eq!(normalize_resource_dir(install_root), resources);
     }
@@ -356,7 +299,7 @@ mod tests {
         fs::create_dir_all(ytdlp.parent().expect("yt-dlp parent")).expect("create bin");
         fs::write(&ytdlp, b"fake yt-dlp").expect("write yt-dlp");
 
-        let env = worker_runtime_bootstrap_env(&paths, true).expect("bootstrap env");
+        let env = worker_runtime_bootstrap_env(&paths).expect("bootstrap env");
         let value = env
             .iter()
             .find(|(key, _)| key == YTDLP_PATH_ENV)
@@ -374,7 +317,7 @@ mod tests {
             user_data_dir: root.join("user-data"),
         };
 
-        let env = worker_runtime_bootstrap_env(&paths, true).expect("bootstrap env");
+        let env = worker_runtime_bootstrap_env(&paths).expect("bootstrap env");
 
         assert!(!env.iter().any(|(key, _)| key == YTDLP_PATH_ENV));
     }

@@ -1,88 +1,52 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { cp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { bundleWindowsVcRuntimeDlls } from "./build-installer.mjs";
+import { WORKER_TS_RESOURCE_DIR, prepareWorkerTsRuntime } from "./build-worker-ts.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = resolve(scriptDir, "..");
 
-export function resolveFreshWorkerPaths(repoRoot = defaultRepoRoot) {
+/**
+ * `tauri dev` 的宿主只认随包资源目录：`resources/bin/deno` 与
+ * `resources/worker-ts/`。随包 Deno 由安装脚本准备，这里只负责把 worker-ts
+ * 源码树与裁剪后的 `node_modules` 刷新到资源目录。
+ */
+export function resolveFreshWorkerPaths(repoRoot = defaultRepoRoot, platform = process.platform) {
   const root = resolve(repoRoot);
   const resourcesRoot = resolve(root, "app", "src-tauri", "resources");
-  const resourceWorker = resolve(resourcesRoot, "worker");
-
   return {
     repoRoot: root,
-    sourceWorker: resolve(root, "worker", "worker_core"),
     resourcesRoot,
-    resourceWorker,
-    resourceWorkerPackage: resolve(resourceWorker, "worker_core"),
+    workerTsRoot: resolve(resourcesRoot, WORKER_TS_RESOURCE_DIR),
+    denoBinary: resolve(resourcesRoot, "bin", platform === "win32" ? "deno.exe" : "deno"),
   };
-}
-
-function isWithin(parent, child) {
-  const childRelativePath = relative(parent, child);
-  return childRelativePath !== "" && !childRelativePath.startsWith("..") && !isAbsolute(childRelativePath);
-}
-
-function assertSafeWorkerTarget(paths) {
-  if (basename(paths.resourceWorker) !== "worker" || !isWithin(paths.resourcesRoot, paths.resourceWorker)) {
-    throw new Error(`Refusing to remove unsafe worker resource path: ${paths.resourceWorker}`);
-  }
-}
-
-async function assertDirectory(path, label) {
-  try {
-    const details = await stat(path);
-    if (!details.isDirectory()) {
-      throw new Error(`${label} is not a directory: ${path}`);
-    }
-  } catch (error) {
-    if (error?.code === "ENOENT") {
-      throw new Error(`${label} does not exist: ${path}`);
-    }
-    throw error;
-  }
-}
-
-function shouldCopyWorkerFile(sourcePath) {
-  const name = basename(sourcePath);
-  return name !== "__pycache__" && !name.endsWith(".pyc") && !name.endsWith(".pyo");
 }
 
 export async function prepareFreshWorkerResource(
   repoRoot = defaultRepoRoot,
-  { platform = process.platform, systemRoot = process.env.SystemRoot ?? "C:\\Windows" } = {},
+  { platform = process.platform } = {},
 ) {
-  const paths = resolveFreshWorkerPaths(repoRoot);
-  assertSafeWorkerTarget(paths);
-  await assertDirectory(paths.sourceWorker, "Source worker package");
-
-  console.log(`[tauri-dev] Removing stale worker resource mirror: ${paths.resourceWorker}`);
-  await rm(paths.resourceWorker, { recursive: true, force: true });
-  await mkdir(paths.resourceWorker, { recursive: true });
-  await writeFile(join(paths.resourceWorker, ".gitkeep"), "\n");
-
-  console.log(`[tauri-dev] Copying fresh worker source: ${paths.sourceWorker}`);
-  await cp(paths.sourceWorker, paths.resourceWorkerPackage, {
-    recursive: true,
-    force: true,
-    filter: shouldCopyWorkerFile,
-  });
-
-  const pythonRoot = resolve(paths.resourcesRoot, "python");
-  if (platform === "win32" && existsSync(pythonRoot)) {
-    const copied = await bundleWindowsVcRuntimeDlls(pythonRoot, systemRoot);
-    if (copied.length > 0) {
-      console.log(`[tauri-dev] Staged Windows VC++ runtime DLLs: ${copied.join(", ")}`);
-    }
+  const paths = resolveFreshWorkerPaths(repoRoot, platform);
+  if (!existsSync(paths.denoBinary)) {
+    throw new Error(
+      `Bundled Deno is missing at ${paths.denoBinary}; run node scripts/build-installer.mjs --skip-downloads first.`,
+    );
   }
-
+  const target = platform === "win32" ? "windows-x64" : "macos-arm64";
+  const runtime = await prepareWorkerTsRuntime({
+    repoRoot: paths.repoRoot,
+    destination: paths.workerTsRoot,
+    target,
+    denoBinary: paths.denoBinary,
+    cacheRoot: join(paths.repoRoot, "build", "dev-worker-ts"),
+  });
+  console.log(
+    `[tauri-dev] Refreshed worker-ts runtime (${(runtime.bytes / 1024 / 1024).toFixed(1)} MB): ${paths.workerTsRoot}`,
+  );
   return paths;
 }
 

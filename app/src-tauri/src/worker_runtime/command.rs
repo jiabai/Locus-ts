@@ -107,7 +107,7 @@ pub(super) fn build_asr_model_download_command_spec(
     job: &AsrModelDownloadJob,
 ) -> Result<WorkerCommandSpec, String> {
     let launch = worker_launch(&paths.resource_dir, crate::WORKER_TS_ENTRY);
-    let mut env = worker_runtime_bootstrap_env(paths, launch.uses_deno)?;
+    let mut env = worker_runtime_bootstrap_env(paths)?;
     env.extend([
         (
             MODEL_DIR_ENV.to_string(),
@@ -136,10 +136,7 @@ pub(super) fn build_asr_model_download_command_spec(
 
     Ok(WorkerCommandSpec {
         program: launch.program.clone(),
-        args: launch.args(
-            "worker_core",
-            &["--download-asr-model", "--asr-model", job.asr_model()],
-        ),
+        args: launch.args(&["--download-asr-model", "--asr-model", job.asr_model()]),
         stdin_payload: None,
         env,
         clear_env: false,
@@ -184,22 +181,11 @@ pub(super) fn build_storage_validation_for_component(
         ("HF_HUB_OFFLINE".into(), "1".into()),
         ("TRANSFORMERS_OFFLINE".into(), "1".into()),
     ]);
-    if launch.uses_deno {
-        env.push((crate::DENO_DIR_ENV.into(), path_to_env_string(paths.user_data_dir.join("deno"))));
-        env.push((crate::DENO_NO_UPDATE_CHECK_ENV.into(), "1".into()));
-    } else {
-        // 探针刻意用最小环境（clear_env），Python 需要自己补齐模块搜索路径与编码设置。
-        env.extend([
-            ("PYTHONPATH".into(), path_to_env_string(paths.resource_dir.join("worker"))),
-            ("PYTHONNOUSERSITE".into(), "1".into()),
-            ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-            ("PYTHONUTF8".into(), "1".into()),
-            ("PYTHONIOENCODING".into(), "utf-8".into()),
-        ]);
-    }
+    env.push((crate::DENO_DIR_ENV.into(), path_to_env_string(paths.user_data_dir.join("deno"))));
+    env.push((crate::DENO_NO_UPDATE_CHECK_ENV.into(), "1".into()));
     Ok(WorkerCommandSpec {
         program: launch.program.clone(),
-        args: launch.args("worker_core.storage_validation", mode_args),
+        args: launch.args(mode_args),
         stdin_payload: None,
         env, clear_env: true, env_remove: Vec::new(), current_dir: paths.user_data_dir.clone(),
     })
@@ -267,7 +253,7 @@ pub(super) fn build_worker_command_spec_with_llm(
     let output_root = task_manifest::configured_output_root(paths)?;
 
     let launch = worker_launch(&paths.resource_dir, crate::WORKER_TS_ENTRY);
-    let mut env = worker_runtime_bootstrap_env(paths, launch.uses_deno)?;
+    let mut env = worker_runtime_bootstrap_env(paths)?;
     env.extend([
         (OUTPUT_DIR_ENV.to_string(), path_to_env_string(output_root)),
         (
@@ -350,7 +336,7 @@ pub(super) fn build_worker_command_spec_with_llm(
 
     Ok(WorkerCommandSpec {
         program: launch.program.clone(),
-        args: launch.args("worker_core", mode_args),
+        args: launch.args(mode_args),
         stdin_payload,
         env,
         clear_env: false,
@@ -393,21 +379,11 @@ fn build_web_page_command_spec(
         ("TMP".into(), stringify(&paths.user_data_dir)?),
         ("TMPDIR".into(), stringify(&paths.user_data_dir)?),
     ]);
-    if launch.uses_deno {
-        env.push((crate::DENO_DIR_ENV.into(), stringify(&paths.user_data_dir.join("deno"))?));
-        env.push((crate::DENO_NO_UPDATE_CHECK_ENV.into(), "1".into()));
-    } else {
-        env.extend([
-            ("PYTHONPATH".into(), stringify(&paths.resource_dir.join("worker"))?),
-            ("PYTHONUTF8".into(), "1".into()),
-            ("PYTHONIOENCODING".into(), "utf-8".into()),
-            ("PYTHONNOUSERSITE".into(), "1".into()),
-            ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-        ]);
-    }
+    env.push((crate::DENO_DIR_ENV.into(), stringify(&paths.user_data_dir.join("deno"))?));
+    env.push((crate::DENO_NO_UPDATE_CHECK_ENV.into(), "1".into()));
     Ok(WorkerCommandSpec {
         program: launch.program.clone(),
-        args: launch.args("worker_core", &["--save-web-page-stdin", "--web-operation-id", operation_id]),
+        args: launch.args(&["--save-web-page-stdin", "--web-operation-id", operation_id]),
         stdin_payload: Some(payload.into()), env, clear_env: true, env_remove: Vec::new(),
         current_dir: paths.user_data_dir.clone(),
     })
@@ -432,7 +408,7 @@ mod tests {
     };
     use crate::account::ServerManagedLlmInvocation;
     use crate::worker_runtime::facade::AsrModelDownloadJob;
-    use crate::{bundled_python_path, path_to_env_string, RuntimePaths};
+    use crate::{bundled_deno_path, path_to_env_string, RuntimePaths};
     use std::path::PathBuf;
 
     fn command_test_paths() -> RuntimePaths {
@@ -445,6 +421,24 @@ mod tests {
             resource_dir: root.join("resources"),
             user_data_dir: root.join("user-data"),
         }
+    }
+
+    fn deno_args(paths: &RuntimePaths, entry: &str, mode_args: &[&str]) -> Vec<String> {
+        let root = paths.resource_dir.join("worker-ts");
+        let mut args = vec![
+            "run".to_string(),
+            "--config".to_string(),
+            path_to_env_string(root.join("deno.json")),
+            "--allow-read".to_string(),
+            "--allow-write".to_string(),
+            "--allow-ffi".to_string(),
+            "--allow-run".to_string(),
+            "--allow-net".to_string(),
+            "--allow-env".to_string(),
+            path_to_env_string(root.join(entry)),
+        ];
+        args.extend(mode_args.iter().map(|value| (*value).to_string()));
+        args
     }
 
     fn assert_removes_legacy_local_llm_env(spec: &WorkerCommandSpec) {
@@ -484,32 +478,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "需要预构建的真实 Python 以及 APP_STORAGE_VALIDATION_CANARY 环境变量"]
-    fn packaged_python_probe_does_not_inherit_the_environment_canary() {
-        use super::super::runner::{ProgressRoute, WorkerLane, WorkerOperation, WorkerRunOutcome, WorkerRunRequest};
-        use super::super::result_protocol::ValidatedWorkerResult;
-        assert!(std::env::var_os("APP_STORAGE_VALIDATION_CANARY").is_some());
-        let mut paths = command_test_paths();
-        paths.resource_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").canonicalize().expect("built resources");
-        assert!(bundled_python_path(&paths.resource_dir).is_file());
-        let mut command = build_storage_validation_command_spec(&paths, &paths.data_paths().unwrap(), false).unwrap();
-        let source_worker = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../worker").canonicalize().expect("worker source");
-        command.env.retain(|(key, _)| key != "PYTHONPATH");
-        command.env.push(("PYTHONPATH".into(), path_to_env_string(source_worker)));
-        command.args = vec!["-c".into(), "import os,runpy,sys; assert 'APP_STORAGE_VALIDATION_CANARY' not in os.environ; sys.argv=['storage_validation']; runpy.run_module('worker_core.storage_validation',run_name='__main__')".into()];
-        let outcome = WorkerLane::default().run(&paths, WorkerRunRequest {
-            operation: WorkerOperation::StorageValidation,
-            command,
-            progress: ProgressRoute::None,
-        }).expect("run supervised real Python probe");
-        let WorkerRunOutcome::Structured(ValidatedWorkerResult::StorageValidation(result)) = outcome else {
-            panic!("real storage probe did not produce its validated result");
-        };
-        assert!(result.ready_models.is_empty());
-        assert!(!result.component_imported);
-    }
-
-    #[test]
     fn managed_library_paths_reach_all_worker_commands_and_keep_fixed_configuration() {
         let paths = command_test_paths();
         std::fs::create_dir_all(&paths.resource_dir).expect("create resources");
@@ -543,9 +511,9 @@ mod tests {
             assert_eq!(command.env_map().get("APP_CACHE_DIR"), Some(&path_to_env_string(target.join("cache"))));
             assert_eq!(command.env_map().get("APP_PYTORCH_RUNTIME_DIR"), Some(&path_to_env_string(&component_dir)));
         }
-        assert_eq!(probe.args, vec!["-m", "worker_core.storage_validation", "--import-component"]);
+        assert_eq!(probe.args, deno_args(&paths, crate::WORKER_TS_STORAGE_VALIDATION_ENTRY, &["--import-component"]));
         assert!(probe.stdin_payload.is_none());
-        assert_eq!(probe.env_map().get("PYTHONDONTWRITEBYTECODE"), Some(&"1".to_string()));
+        assert_eq!(probe.env_map().get("DENO_DIR"), Some(&path_to_env_string(paths.user_data_dir.join("deno"))));
         assert!(!probe.env.iter().any(|(key, _)| key.starts_with("APP_LLM_") || key.starts_with("APP_ANYSEARCH_")));
     }
 
@@ -564,16 +532,14 @@ mod tests {
             .expect("prepare ASR download command");
         let env = spec.env_map();
 
-        assert_eq!(spec.program, bundled_python_path(&paths.resource_dir));
+        assert_eq!(spec.program, bundled_deno_path(&paths.resource_dir));
         assert_eq!(
             spec.args,
-            vec![
-                "-m",
-                "worker_core",
-                "--download-asr-model",
-                "--asr-model",
-                "iic/SenseVoiceSmall",
-            ]
+            deno_args(
+                &paths,
+                crate::WORKER_TS_ENTRY,
+                &["--download-asr-model", "--asr-model", "iic/SenseVoiceSmall"],
+            )
         );
         assert_eq!(spec.stdin_payload, None);
         assert_eq!(spec.current_dir, paths.user_data_dir);
@@ -619,9 +585,8 @@ mod tests {
             assert!(!env.contains_key(key), "unexpected optional key {key}");
         }
         for key in [
-            "PYTHONPATH",
-            "PYTHONUTF8",
-            "PYTHONIOENCODING",
+            "DENO_DIR",
+            "DENO_NO_UPDATE_CHECK",
             "PATH",
             "APP_MODEL_DIR",
             "APP_RESOURCE_DIR",
@@ -634,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    fn worker_command_spec_uses_bundled_python_and_app_local_data() {
+    fn worker_command_spec_uses_bundled_deno_and_app_local_data() {
         let paths = command_test_paths();
         let request_json = r#"{"url":"https://www.douyin.com/video/7524373044106677544"}"#;
 
@@ -646,8 +611,11 @@ mod tests {
         .expect("build worker command spec");
         let env = spec.env_map();
 
-        assert_eq!(spec.program, bundled_python_path(&paths.resource_dir));
-        assert_eq!(spec.args, vec!["-m", "worker_core", "--request-stdin"]);
+        assert_eq!(spec.program, bundled_deno_path(&paths.resource_dir));
+        assert_eq!(
+            spec.args,
+            deno_args(&paths, crate::WORKER_TS_ENTRY, &["--request-stdin"])
+        );
         assert_eq!(spec.stdin_payload.as_deref(), Some(request_json));
         assert!(!spec.args.join(" ").contains(request_json));
         assert!(!spec.args.join(" ").contains("xsec_token"));
@@ -655,8 +623,8 @@ mod tests {
         assert!(!spec.program.to_string_lossy().contains("uv"));
         assert!(!spec.args.iter().any(|arg| arg == "uv"));
         assert_eq!(
-            env.get("PYTHONPATH"),
-            Some(&path_to_env_string(paths.resource_dir.join("worker")))
+            env.get("DENO_DIR"),
+            Some(&path_to_env_string(paths.user_data_dir.join("deno")))
         );
         assert_eq!(
             env.get("APP_OUTPUT_DIR"),
@@ -717,11 +685,7 @@ mod tests {
                 .expect("build stdin worker command");
             assert_eq!(
                 spec.args,
-                vec![
-                    "-m".to_string(),
-                    "worker_core".to_string(),
-                    expected_mode.to_string()
-                ]
+                deno_args(&paths, crate::WORKER_TS_ENTRY, &[expected_mode])
             );
             assert!(!spec.args.iter().any(|value| value.contains(secret)));
             assert!(!spec.args.iter().any(|value| value.contains("xsec_token")));
@@ -796,8 +760,8 @@ mod tests {
         let spec = build_worker_command_spec(
             &paths, WorkerInvocation::ProcessWebPage(payload.clone()), None,
         ).expect("web save payload accepted");
-        assert_eq!(spec.args, vec!["-m", "worker_core", "--save-web-page-stdin",
-            "--web-operation-id", "00000000-0000-0000-0000-000000000001"]);
+        assert_eq!(spec.args, deno_args(&paths, crate::WORKER_TS_ENTRY,
+            &["--save-web-page-stdin", "--web-operation-id", "00000000-0000-0000-0000-000000000001"]));
         assert_eq!(spec.stdin_payload.as_deref(), Some(payload.as_str()));
         assert!(spec.clear_env);
         assert!(spec.env_remove.is_empty());
@@ -994,47 +958,28 @@ mod tests {
     }
 
     #[test]
-    fn worker_launch_prefers_the_bundled_deno_once_the_ts_worker_is_complete() {
+    fn worker_launch_uses_the_bundled_deno_with_the_fixed_permission_set() {
         let paths = command_test_paths();
         install_worker_ts_assets(&paths);
 
         let launch = crate::worker_launch(&paths.resource_dir, crate::WORKER_TS_ENTRY);
 
-        assert!(launch.uses_deno);
         assert_eq!(launch.program, crate::bundled_deno_path(&paths.resource_dir));
-        let root = crate::worker_ts_root(&paths.resource_dir);
-        let expected = vec![
-            "run".to_string(),
-            "--config".to_string(),
-            path_to_env_string(root.join("deno.json")),
-            "--allow-read".to_string(),
-            "--allow-write".to_string(),
-            "--allow-ffi".to_string(),
-            "--allow-run".to_string(),
-            "--allow-net".to_string(),
-            "--allow-env".to_string(),
-            path_to_env_string(root.join(crate::WORKER_TS_ENTRY)),
-            "--request-stdin".to_string(),
-        ];
-        assert_eq!(launch.args("worker_core", &["--request-stdin"]), expected);
+        assert_eq!(
+            launch.args(&["--request-stdin"]),
+            deno_args(&paths, crate::WORKER_TS_ENTRY, &["--request-stdin"])
+        );
+        assert!(crate::worker_ts_available(&paths.resource_dir));
     }
 
     #[test]
-    fn worker_launch_falls_back_to_python_when_a_ts_asset_is_missing() {
+    fn worker_ts_assets_are_incomplete_when_node_modules_is_missing() {
         let paths = command_test_paths();
         install_worker_ts_assets(&paths);
-        // 少了 node_modules 就等于「打包没跑完」：必须回落，而不是启动到一半才失败。
         std::fs::remove_dir_all(paths.resource_dir.join("worker-ts").join("node_modules"))
             .expect("drop node_modules");
 
-        let launch = crate::worker_launch(&paths.resource_dir, crate::WORKER_TS_ENTRY);
-
-        assert!(!launch.uses_deno);
-        assert_eq!(launch.program, bundled_python_path(&paths.resource_dir));
-        assert_eq!(
-            launch.args("worker_core", &["--request-stdin"]),
-            vec!["-m", "worker_core", "--request-stdin"]
-        );
+        assert!(!crate::worker_ts_available(&paths.resource_dir));
     }
 
     #[test]

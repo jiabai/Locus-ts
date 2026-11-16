@@ -59,9 +59,11 @@ test("component environment names, manifest name and fingerprint key match", asy
   assert.ok(typescript.includes("BUNDLED_MANIFEST_NAME = 'runtime-manifest.json'"));
   assert.ok(component.includes('"lock_fingerprint"'));
   assert.ok(typescript.includes("lock_fingerprint"));
-  // Python 经 `python -m worker_core.storage_validation` 调用，Rust 装配同一入口；
-  // TypeScript 入口是独立脚本而不是 cli.ts 的模式（探针不走线协议结果形状）。
-  assert.ok(command.includes('"worker_core.storage_validation"'));
+  // Rust 装配随包 Deno 与独立入口 `src/storage-validation-main.ts`；TypeScript 入口
+  // 是独立脚本而不是 cli.ts 的模式（探针不走线协议结果形状）。
+  assert.ok(command.includes("WORKER_TS_STORAGE_VALIDATION_ENTRY"));
+  const storageEntry = await read("app/src-tauri/src/runtime.rs");
+  assert.ok(storageEntry.includes('WORKER_TS_STORAGE_VALIDATION_ENTRY: &str = "src/storage-validation-main.ts"'));
 });
 
 test("model identifiers, torch magic and the failure message match python", async () => {

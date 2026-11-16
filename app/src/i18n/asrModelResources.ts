@@ -6,7 +6,7 @@ export const asrModelResources = {
       title: "正在为本任务准备模型",
       close: "关闭本任务的模型准备",
       privacy: "ASR 在本机运行。此任务所选的模型将保存到本机缓存；准备完成后可离线转写。",
-      defaultModelNotice: "默认模型已改为 ONNX 版，安装包内置运行时，无需额外下载。需要 PyTorch 版精度时切换到 SenseVoice Small，并下载运行时组件。",
+      defaultModelNotice: "默认模型为 ONNX 版，运行时随安装包提供。",
       status: {
         ready: "已就绪",
         missing: "需要下载",
@@ -19,8 +19,6 @@ export const asrModelResources = {
       cancel: "取消下载",
       downloaded: "已下载",
       download: "准备模型",
-      runtimeComponent: "下载 PyTorch 运行时组件",
-      runtimeComponentDownloading: "正在下载组件…",
       retry: "重试",
       diagnostics: {
         title: "导出诊断信息",
@@ -38,8 +36,6 @@ export const asrModelResources = {
       cancelled: "模型下载已取消。已下载的模型文件会保留，以便下次继续。",
       available: "ASR 模型已可用，后续转写会使用本地缓存。",
       incomplete: "模型下载未完成，请稍后重试。",
-      runtimeComponentReady: "PyTorch 运行时组件已就绪。",
-      runtimeComponentFailed: "PyTorch 运行时组件下载失败，请稍后重试。",
       downloadFailed: "模型下载失败，请检查网络后重试。",
       idleTimeout: "模型下载长时间没有新的进展，已停止。已下载的文件会保留，请稍后重试。",
       executionTimeout: "模型下载已超过最长运行时间，已停止。已下载的文件会保留，请稍后重试。",
@@ -47,7 +43,7 @@ export const asrModelResources = {
       cancelFailed: "无法取消模型下载。下载仍在继续，请稍后重试。",
       awaitingFinalResult: "下载已接近结束，正在等待最终结果。",
       runtimeMissing:
-        "模型下载进程无法启动。安装包中的 Windows VC++ 运行组件缺失或被安全软件隔离，请重新安装 {{product}} 后重试。",
+        "模型下载进程无法启动。安装包中的运行组件缺失或被安全软件隔离，请重新安装 {{product}} 后重试。",
     },
   },
   "zh-TW": {
@@ -57,7 +53,7 @@ export const asrModelResources = {
       title: "正在為本任務準備模型",
       close: "關閉本任務的模型準備",
       privacy: "ASR 在本機執行。此任務所選的模型將儲存到本機快取；準備完成後即可離線轉寫。",
-      defaultModelNotice: "預設模型已改為 ONNX 版，安裝包內建執行階段，無需額外下載。需要 PyTorch 版精度時切換到 SenseVoice Small，並下載執行階段元件。",
+      defaultModelNotice: "預設模型為 ONNX 版，執行階段隨安裝包提供。",
       status: {
         ready: "已就緒",
         missing: "需要下載",
@@ -70,8 +66,6 @@ export const asrModelResources = {
       cancel: "取消下載",
       downloaded: "已下載",
       download: "準備模型",
-      runtimeComponent: "下載 PyTorch 執行階段元件",
-      runtimeComponentDownloading: "正在下載元件…",
       retry: "重試",
       diagnostics: {
         title: "匯出診斷資訊",
@@ -89,8 +83,6 @@ export const asrModelResources = {
       cancelled: "模型下載已取消。已下載的模型檔案會保留，方便下次繼續。",
       available: "ASR 模型已可使用，後續轉寫會使用本機快取。",
       incomplete: "模型下載尚未完成，請稍後重試。",
-      runtimeComponentReady: "PyTorch 執行階段元件已就緒。",
-      runtimeComponentFailed: "PyTorch 執行階段元件下載失敗，請稍後重試。",
       downloadFailed: "模型下載失敗，請檢查網路後重試。",
       idleTimeout: "模型下載長時間沒有新的進度，已停止。已下載的檔案會保留，請稍後重試。",
       executionTimeout: "模型下載已超過最長執行時間，已停止。已下載的檔案會保留，請稍後重試。",
@@ -98,7 +90,7 @@ export const asrModelResources = {
       cancelFailed: "無法取消模型下載。下載仍在繼續，請稍後重試。",
       awaitingFinalResult: "下載即將結束，正在等待最終結果。",
       runtimeMissing:
-        "模型下載程序無法啟動。安裝包中的 Windows VC++ 執行元件缺失或被安全軟體隔離，請重新安裝 {{product}} 後重試。",
+        "模型下載程序無法啟動。安裝包中的執行元件缺失或被安全軟體隔離，請重新安裝 {{product}} 後重試。",
     },
   },
   "en-US": {
@@ -108,7 +100,7 @@ export const asrModelResources = {
       title: "Preparing Model for This Task",
       close: "Close task model preparation",
       privacy: "ASR runs locally. The model selected for this task is saved in the local cache; after it is prepared, transcription works offline.",
-      defaultModelNotice: "The default model is now the ONNX build, whose runtime ships with the installer. For PyTorch-level accuracy, switch to SenseVoice Small and download the runtime component.",
+      defaultModelNotice: "The default model is the ONNX build; its runtime ships with the installer.",
       status: {
         ready: "Ready",
         missing: "Download Required",
@@ -121,8 +113,6 @@ export const asrModelResources = {
       cancel: "Cancel Download",
       downloaded: "Downloaded",
       download: "Prepare Model",
-      runtimeComponent: "Download PyTorch Runtime",
-      runtimeComponentDownloading: "Downloading component…",
       retry: "Retry",
       diagnostics: {
         title: "Export diagnostics",
@@ -140,8 +130,6 @@ export const asrModelResources = {
       cancelled: "The model download was cancelled. Downloaded files were kept so it can resume later.",
       available: "The ASR model is ready. Future transcriptions will use the local cache.",
       incomplete: "The model download did not finish. Try again later.",
-      runtimeComponentReady: "The PyTorch runtime component is ready.",
-      runtimeComponentFailed: "The PyTorch runtime component download failed. Try again later.",
       downloadFailed: "The model download failed. Check your connection and try again.",
       idleTimeout: "The model download stopped after making no progress for too long. Downloaded files were kept; try again later.",
       executionTimeout: "The model download reached the maximum run time and was stopped. Downloaded files were kept; try again later.",
@@ -149,7 +137,7 @@ export const asrModelResources = {
       cancelFailed: "The model download could not be cancelled. It is still running; try again later.",
       awaitingFinalResult: "The download is almost finished. Waiting for the final result.",
       runtimeMissing:
-        "The model download process could not start. Windows VC++ runtime components are missing from the installer or were quarantined by security software; reinstall {{product}} and try again.",
+        "The model download process could not start. The installer's runtime components are missing or were quarantined by security software; reinstall {{product}} and try again.",
     },
   },
 } as const;

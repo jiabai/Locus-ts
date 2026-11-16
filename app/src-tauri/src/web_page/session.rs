@@ -95,7 +95,7 @@ impl NativeSession {
             return Err(storage(()));
         }
         let helper = NativeExecutable::read(helper).map_err(storage)?;
-        let worker = NativeExecutable::read(&crate::bundled_python_path(&paths.resource_dir))
+        let worker = NativeExecutable::read(&crate::bundled_deno_path(&paths.resource_dir))
             .map_err(storage)?;
         let owner = NativeProcessStamp::owner().map_err(storage)?;
         let parent = paths.cache_root()?.join(ROOT);
@@ -174,7 +174,9 @@ impl NativeSession {
                 && member.process.parent() == Some(self.owner.owner.pid()),
             "worker" => selector(&command, "--web-operation-id", &self.owner.operation_id)
                 && command.iter().any(|arg| arg == "--save-web-page-stdin")
-                && selector(&command, "-m", "worker_core")
+                && command.iter().any(|arg| {
+                    arg.to_string_lossy().replace('\\', "/").ends_with(crate::WORKER_TS_ENTRY)
+                })
                 && member.process.parent() == Some(self.owner.owner.pid()),
             "browser" => members.iter().find(|member| member.role == "helper")
                 .is_some_and(|helper| member.process.birth() >= helper.process.birth())

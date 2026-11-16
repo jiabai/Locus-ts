@@ -102,22 +102,21 @@ flowchart TB
 
 ## 运行期与宿主接线
 
-发行包里同时存在两代 worker，由资源是否齐全决定启动哪一代，宿主不需要编译期开关：
+发行包只带一套 worker（随包 Deno + `resources/worker-ts/`），宿主没有编译期开关，也没有 Python 回落：
 
 | 资产 | 位置 | 作用 |
 |---|---|---|
 | Deno 运行时 | `resources/bin/deno[.exe]` | 直接执行 `.ts`，不做 `deno compile` |
 | yt-dlp | `resources/bin/yt-dlp.exe` 或 `yt-dlp_macos` | 固定版本 `2026.10.26`，安装时校验 SHA-256 |
 | TS worker | `resources/worker-ts/{src,skills,deno.json,package.json,node_modules}` | `src/cli.ts` 是命令入口，`src/storage-validation-main.ts` 是存储校验入口 |
-| Python worker | `resources/python` + `resources/worker` | 未重新打包的开发环境与尚未迁移的模式继续使用 |
 
-- `runtime::worker_launch` 在四件资产（Deno、`src/cli.ts`、`deno.json`、`node_modules`）齐全时
-  返回 `deno run --config <deno.json> --allow-read --allow-write --allow-ffi --allow-run
-  --allow-net --allow-env <entry> <模式参数>`，否则返回 `python -m worker_core <模式参数>`。
-  两种形态共用同一个 `WorkerLaunch::args` 拼装点，调用方只声明模式参数。
-- Deno 分支注入 `DENO_DIR=<用户数据>/deno`、`DENO_NO_UPDATE_CHECK=1` 与
-  `APP_YTDLP_PATH`（随包资产存在时），不注入任何 `PYTHON*`；两代 worker 都把随包 `bin/`
-  放在 `PATH` 最前，ffmpeg、ffprobe 从那里解析，yt-dlp 由显式路径定位。
+- `runtime::worker_launch` 固定返回 `deno run --config <deno.json> --allow-read --allow-write
+  --allow-ffi --allow-run --allow-net --allow-env <entry> <模式参数>`。四件资产（Deno、`src/cli.ts`、
+  `deno.json`、`node_modules`）缺任何一件时，`WorkerLane` 在启动前以 `WORKER_RUNTIME_UNAVAILABLE`
+  失败，安装脚本则在打包阶段直接失败。
+- 启动环境注入 `DENO_DIR=<用户数据>/deno`、`DENO_NO_UPDATE_CHECK=1` 与 `APP_YTDLP_PATH`
+  （随包资产存在时），不注入任何 `PYTHON*`；随包 `bin/` 放在 `PATH` 最前，ffmpeg、ffprobe
+  从那里解析，yt-dlp 由显式路径定位。
 - 权限集是实测出来的最小集：去掉 `--allow-env` 会让任务存储读不到 `APP_*` 而以
   `TASK_STORAGE_UNAVAILABLE` 失败，去掉 `--allow-ffi` 让 ONNX 原生模块加载失败，
   去掉 `--allow-run` 让 ffprobe 无法启动。`--allow-run` 暂不按程序名收窄（`APP_YTDLP_PATH`
@@ -305,9 +304,9 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
   stdin 失败退出 1 / 业务失败退出 0，与 Python 逐字段一致；三平台短链适配器
   （xhslink/b23.tv/v.douyin.com 展开引擎 + douyin 独立流程）也已落地，失败收敛 null 并
   保留直连错误，展开结果重过平台校验。
-- **未迁移的模式**（`--request-stdin`、`--download-runtime-component`）尚未注册参数，
-  传进来会得到用法错误而不是静默成功。结构化诊断事件（`APP_DIAGNOSTIC`）的分类规则也没有迁移，
-  当前崩溃以明文堆栈写 stderr。
+- **不提供的模式**：`--download-runtime-component` 服务旧 PyTorch 运行时组件，新版本只提供 ONNX，
+  该模式不再注册；用户数据目录里已下载的旧组件保留。结构化诊断事件（`APP_DIAGNOSTIC`）的分类规则
+  也没有迁移，当前崩溃以明文堆栈写 stderr。
 
 ## AI 生成
 

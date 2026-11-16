@@ -849,10 +849,8 @@ downloadBilibiliVideo
 否则 `tauri-build` 会因为 glob 匹配不到文件而直接失败）。布局与已确认的产品决定一致：
 「随包 `deno.exe` + 外置 `node_modules`」，不做 `deno compile` 单文件。
 
-组装在过渡期是「依赖在就装」：`worker-ts/node_modules` 不存在时（CI 未安装依赖）跳过并打印
-`this package will use the Python worker`，宿主按资产缺失回落 Python；正式发布要切换时在
-发布任务里加 `npm ci --prefix worker-ts` 与 `--require-worker-ts`，后者把「依赖没装」变成
-硬失败，避免悄悄发出只带 Python 的包。
+组装是发行必需的：`worker-ts/node_modules` 不存在时安装脚本直接失败并提示先跑
+`npm ci --prefix worker-ts`；Windows 与 macOS 发布任务都在 `build-installer.mjs` 之前安装了这份依赖。
 
 - **目录**：`src/`（源码树，Deno 直接跑 `.ts`）、`skills/`（`src/pipeline/draft-step.ts`
   按 `../../skills/` 定位）、`deno.json`（`nodeModulesDir: manual`，外置 `node_modules`
@@ -872,14 +870,14 @@ downloadBilibiliVideo
   无 `--allow-ffi` → `ASR_DEPENDENCY_MISSING`（ONNX 原生模块加载失败）；无 `--allow-run` →
   `LOCAL_MEDIA_VALIDATION_FAILED`（ffprobe 起不来）。`--allow-run` 目前不按程序名收窄，
   原因是 `APP_YTDLP_PATH` 指向任意绝对路径，收窄需要在宿主侧解析后再注入白名单，记入剩余项。
-- **宿主解析**：`runtime::worker_launch` 在 `resources/bin/deno[.exe]`、
-  `resources/worker-ts/src/cli.ts`、`resources/worker-ts/deno.json` 与
-  `resources/worker-ts/node_modules/` 四件资产齐全时选 Deno，否则回落 Python。
-  已切换的入口：`--request-stdin`、`--process-local-media-stdin`、`--retry-insights-stdin`、
-  `--resolve-source-stdin`、`--save-web-page-stdin`、`--download-asr-model`、存储校验探针
-  （独立入口 `src/storage-validation-main.ts`）与 BYOK 探针（`--probe-llm-stdin`）。
-  Deno 分支注入 `DENO_DIR=<用户数据>/deno`、`DENO_NO_UPDATE_CHECK=1` 与 `APP_YTDLP_PATH`
-  （随包资产存在时），不再注入任何 `PYTHON*`。
+- **宿主解析**：`runtime::worker_launch` 固定返回随包 Deno 的启动参数，入口为
+  `resources/worker-ts/src/cli.ts`（存储校验用 `src/storage-validation-main.ts`）。
+  `WorkerLane` 在启动前核对四件资产，缺任何一件都以 `WORKER_RUNTIME_UNAVAILABLE` 失败；
+  安装脚本在打包阶段就把缺资产变成构建失败。已接通的入口：`--request-stdin`、
+  `--process-local-media-stdin`、`--retry-insights-stdin`、`--resolve-source-stdin`、
+  `--save-web-page-stdin`、`--download-asr-model`、存储校验探针与 BYOK 探针（`--probe-llm-stdin`）。
+  启动环境注入 `DENO_DIR=<用户数据>/deno`、`DENO_NO_UPDATE_CHECK=1` 与 `APP_YTDLP_PATH`
+  （随包资产存在时），不含任何 `PYTHON*`。
 - **随包下载器**：`scripts/build-installer.mjs` 按固定版本 `2026.10.26` 下载
   `yt-dlp.exe`（Windows x64）或 `yt-dlp_macos`（macOS universal），校验固定 SHA-256 后落到
   `resources/bin/`；`--skip-downloads` 也要求该资产已存在。镜像或离线环境可用 `--ytdlp-url`
@@ -887,9 +885,19 @@ downloadBilibiliVideo
   通过校验并可直接 `--version`；宿主用同一路径注入 `APP_YTDLP_PATH`，在组装后的运行时上跑通
   一条 B 站 `--request-stdin`（`status=completed`，视频 21498132 字节）。开发环境没有该资产时
   不注入，保留外部 `APP_YTDLP_PATH`。
-- **仍未切换**：`--download-runtime-component`（PyTorch 按需组件，TS 没有该模式，继续走随包
-  Python）；`web_page/session.rs` 把 `bundled_python_path` 的身份写进 native session 的 owner
-  记录（用于跨重启识别同一运行时），撤掉随包 Python 之前必须改成指纹 Deno/TS worker。
+- **Python 已从发行包移除**：`tauri.conf.json` 的 `bundle.resources` 只列 `worker-ts`、
+  `bin`、`web` 与 `webview-host`；`build-installer.mjs` 删除 Python standalone 下载、
+  `uv export`、`pip install`、VC++ 运行时 DLL、`runtime-manifest.json`、site-packages 裁剪与
+  macOS 自包含校验，`resources/python`、`resources/worker`、`pyproject.toml` 与 `.env.template`
+  的占位文件一并删除。发布任务与 macOS 验收任务改为在打包前装 `worker-ts` 依赖，并在产物里
+  断言不存在 `python*` 可执行文件。`scripts/verify-packaged-worker.mjs` 与
+  `scripts/verify-macos-self-contained.mjs` 只服务于 Python 运行时，已删除。
+- **native session 运行时身份**：`web_page/session.rs` 的 `Owner.worker` 从
+  `bundled_python_path` 改成 `bundled_deno_path`，跨重启识别的是随包 Deno 的文件身份；
+  worker 成员的命令行判定改为 `--save-web-page-stdin` 与 `src/cli.ts` 入口。
+- **`--download-runtime-component` 不存在于任何一侧**：TypeScript 入口没有该模式，Python
+  `cli.py` 也不再注册；`APP_PYTORCH_RUNTIME_DIR` 仍注入存储校验探针，用于如实报告用户数据
+  目录里旧组件的状态，旧组件文件不自动删除。
 
 ### 平台范围与打包前必须处理的一件事
 

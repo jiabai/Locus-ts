@@ -454,14 +454,13 @@ fn run_probe(
         "provider": config.provider,
     })
     .to_string();
-    // BYOK 探针走与任务相同的 worker 启动路径：发行包里装上 TS worker 后，
-    // 这里自动变成 `deno run … cli.ts --probe-llm-stdin`，不再需要单独一套分支。
+    // BYOK 探针走与任务相同的 worker 启动路径：`deno run … cli.ts --probe-llm-stdin`。
     let launch = crate::worker_launch(&paths.resource_dir, crate::WORKER_TS_ENTRY);
     let mut command = Command::new(&launch.program);
     command
-        .args(launch.args("worker_core", &["--probe-llm-stdin"]))
+        .args(launch.args(&["--probe-llm-stdin"]))
         .current_dir(&paths.user_data_dir);
-    for (key, value) in crate::worker_runtime_bootstrap_env(paths, launch.uses_deno)? {
+    for (key, value) in crate::worker_runtime_bootstrap_env(paths)? {
         command.env(key, value);
     }
     command

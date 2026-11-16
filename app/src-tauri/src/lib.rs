@@ -27,7 +27,6 @@ mod settings;
 mod task_manifest;
 mod transcript_detail;
 mod ui_preferences;
-mod vc_runtime;
 mod video_processing;
 mod window_chrome;
 mod worker_runtime;
@@ -39,7 +38,7 @@ mod file_safety_tests;
 mod local_media_contract_tests;
 
 pub(crate) use runtime::{
-    bundled_python_path, ensure_runtime_dirs,
+    bundled_deno_path, ensure_runtime_dirs,
     path_to_env_string, resolve_runtime_paths,
     resolve_fixed_paths, ensure_config_dirs, worker_launch, worker_runtime_bootstrap_env,
     RuntimePaths, ALLOW_REAL_ASR_ENV, AUDIO_REVIEW_CACHE_DIR_NAME,
@@ -47,9 +46,10 @@ pub(crate) use runtime::{
     MODELSCOPE_OFFLINE_ENV, MODEL_DIR_ENV,
     OUTPUT_DIR_ENV, PYTORCH_RUNTIME_DIR_ENV,
     RESOURCE_DIR_ENV, USER_DATA_DIR_ENV, WORKER_TS_ENTRY, WORKER_TS_STORAGE_VALIDATION_ENTRY,
+    worker_ts_available,
 };
 #[cfg(test)]
-pub(crate) use runtime::{bundled_deno_path, bundled_ytdlp_path, worker_ts_root, YTDLP_PATH_ENV};
+pub(crate) use runtime::{bundled_ytdlp_path, YTDLP_PATH_ENV};
 
 pub(crate) use diagnostics::{append_desktop_log, summarize_worker_result_for_log};
 

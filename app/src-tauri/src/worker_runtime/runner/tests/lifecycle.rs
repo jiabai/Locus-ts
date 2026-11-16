@@ -305,9 +305,9 @@ fn stdout_reader_panic_finishes_lane_and_returns_fixed_protocol_error() {
 
 fn web_orphan_request(paths: &crate::RuntimePaths, mode: &str) -> WorkerRunRequest {
     let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let resources = repository.join("app/src-tauri/resources");
     let python = std::env::var_os("APP_PROCESS_TEST_PYTHON").map(std::path::PathBuf::from)
-        .unwrap_or_else(|| crate::bundled_python_path(&resources));
+        .map(|path| path.canonicalize().unwrap_or(path))
+        .unwrap_or_else(|| repository.join(if cfg!(windows) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" }));
     assert!(python.is_absolute() && python.is_file(), "A real absolute Python executable is required");
     let mut env = Vec::new();
     for name in ["SYSTEMROOT", "WINDIR", "SYSTEMDRIVE"] {

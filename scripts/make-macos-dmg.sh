@@ -18,9 +18,9 @@ if [ ! -d "${APP}" ]; then
   exit 1
 fi
 
-if find "${APP}/Contents/Resources/resources" \( -name __pycache__ -o -name '*.pyc' \) | grep -q .; then
-  echo "Refusing to package ${APP}: Python bytecode cache files would invalidate the signed app bundle." >&2
-  find "${APP}/Contents/Resources/resources" \( -name __pycache__ -o -name '*.pyc' \) >&2
+if find "${APP}/Contents/Resources/resources" \( -name python -o -name python3 -o -name 'python*.exe' -o -name __pycache__ -o -name '*.pyc' \) | grep -q .; then
+  echo "Refusing to package ${APP}: the bundled resources must not contain a Python runtime." >&2
+  find "${APP}/Contents/Resources/resources" \( -name python -o -name python3 -o -name 'python*.exe' \) >&2
   exit 1
 fi
 

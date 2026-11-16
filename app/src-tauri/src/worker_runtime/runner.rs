@@ -21,7 +21,6 @@ use super::supervisor::{
     ProcessSupervisor,
 };
 use crate::diagnostics::begin_asr_model_download_diagnostics;
-use crate::vc_runtime::{check_vc_runtime, VcRuntimeStatus};
 use crate::{append_desktop_log, RuntimePaths};
 use super::web_process_tree::{finish_web_tree, WebProcessTree};
 use std::process::Output;
@@ -200,14 +199,15 @@ impl WorkerLane {
             &safe_start_log_detail(operation, &command),
         );
 
-        // Windows-only pre-flight: the bundled VC++ runtime DLLs must be
-        // present before any worker starts, otherwise C extensions fail at
-        // import with an opaque crash. Unpackaged/dev environments without a
-        // resources/python directory are skipped by the check itself.
-        if check_vc_runtime(paths) != VcRuntimeStatus::Ok {
+        // 发行包只带 TypeScript worker：用随包 Deno 启动时，四件资产缺一都是打包缺陷，
+        // 按运行时缺失明确失败，而不是交给 Deno 在模块解析时报一个看不懂的错误。
+        // 测试夹具用其它程序（例如 Python 孤儿进程夹具）时不受这条约束。
+        if command.program == crate::bundled_deno_path(&paths.resource_dir)
+            && !crate::worker_ts_available(&paths.resource_dir)
+        {
             return Err(WorkerRunError::new(
                 WorkerRunErrorKind::RuntimeUnavailable,
-                "ASR_MODEL_RUNTIME_MISSING",
+                "WORKER_RUNTIME_UNAVAILABLE",
             ));
         }
 

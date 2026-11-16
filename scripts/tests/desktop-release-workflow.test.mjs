@@ -57,11 +57,10 @@ test("desktop release reads runtime archives from the repository's existing secr
   // requires re-entering the value, which GitHub never exposes. The 2026-11-09
   // de-branding sweep renamed these references to APP_* and the first v0.6.0
   // tag build failed with "PythonStandaloneUrl is required". Environment variable
-  // names stay neutral (APP_*) because build-installer.mjs reads those.
+  // names stay neutral (APP_*) because build-installer.mjs reads those. The
+  // release package no longer carries Python, so only the media archives remain.
   const expectedSecretReferences = [
-    "APP_PYTHON_STANDALONE_URL: ${{ secrets.FRAMEQ_PYTHON_STANDALONE_URL }}",
     "APP_FFMPEG_ARCHIVE_URL: ${{ secrets.FRAMEQ_FFMPEG_ARCHIVE_URL }}",
-    "APP_PYTHON_STANDALONE_URL: ${{ secrets.FRAMEQ_PYTHON_STANDALONE_URL_ARM64 }}",
     "APP_FFMPEG_ARCHIVE_URL: ${{ secrets.FRAMEQ_FFMPEG_ARCHIVE_URL_ARM64 }}",
     "APP_FFPROBE_ARCHIVE_URL: ${{ secrets.FRAMEQ_FFPROBE_ARCHIVE_URL_ARM64 }}",
   ];
@@ -69,8 +68,8 @@ test("desktop release reads runtime archives from the repository's existing secr
     assert.ok(workflow.includes(line), `missing secret mapping: ${line}`);
   }
   assert.doesNotMatch(workflow, /secrets\.APP_/);
-  assert.doesNotMatch(workflow, /MACOS_X64/);
-  assert.equal(countMatches(workflow, /secrets\.FRAMEQ_[A-Z_]+/g), 5);
+  assert.doesNotMatch(workflow, /MACOS_X64|PYTHON_STANDALONE/);
+  assert.equal(countMatches(workflow, /secrets\.FRAMEQ_[A-Z_]+/g), 3);
   assert.equal(countMatches(workflow, /TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)?:/g), 0);
 });
 

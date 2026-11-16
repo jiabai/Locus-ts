@@ -1,6 +1,6 @@
 # Locus Architecture
 
-TypeScript worker 的目标架构和与当前 Python 版本的对比见 `docs/design-docs/2026-11-13-typescript-worker-architecture.md`；该方案尚未实施，本文继续描述现有生产架构。
+TypeScript worker 的目标架构见 `docs/design-docs/2026-11-13-typescript-worker-architecture.md`；发行包运行的是该实现，本文记录 Python 基线与 Rust 宿主长期共用的边界、数据格式与安全约束，TypeScript worker 逐项复现这些规则。
 
 ## Webpage notes and shared source text
 
@@ -106,8 +106,8 @@ TypeScript worker 的目标架构和与当前 Python 版本的对比见 `docs/de
 - The system app-local directory is the fixed configuration root. It owns `.env`, authentication,
   UI/update/Inspiration preferences, application logs, and the bounded `data-storage.json` control
   record with its process lock. The separately resolved data root owns `outputs/`, `cache/`,
-  `models/`, `runtime/`, and `collections.json`. Bundled Python, worker and media tools retain their
-  installation resource root.
+  `models/`, `runtime/`, and `collections.json`. Bundled Deno, the TypeScript worker and media tools
+  retain their installation resource root.
 - `data_storage.rs` owns native commands, directory-selection tokens, media authorization and
   controlled close/restart. Its private engine owns physical directory identity, inventory,
   copying, publication, cancellation, recovery and receipt-based old-copy cleanup. One immutable

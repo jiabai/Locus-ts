@@ -22,7 +22,7 @@
 - 继续由 Rust 监督 worker，保留固定绝对超时、已验证进度的空闲超时、取消及进程树终止。受限 stdin、结构化结果、进度事件和错误处理继续遵守现有边界；模型可选值收窄涉及 `contracts/desktop-worker-contract.json`、前端、Rust 与 worker 的一致更新和版本兼容验证。
 - 任务清单、文字稿及 AI 产物沿用既有 schema、来源核验、原子写入、多文件事务恢复和数据位置许可；旧任务兼容必须使用真实旧任务验证。
 - 视频、音频、文字稿、模型缓存与本地历史默认留在本机；账号服务不接收这些内容或 cookie。公开或已授权的来源、模型下载、用户确认的 LLM 调用和现有草稿检索继续遵守各自的网络与隐私边界。
-- 发行包内不再包含供自有 worker 使用的 Python 运行时。用户允许官方独立 yt-dlp 程序内置 Python，作为唯一第三方例外；继续支持现有公开或已授权来源及下载行为。ffmpeg 和 ffprobe 继续提供现有媒体处理行为，音频归一化参数保持 `-vn -ac 1 -ar 16000 -c:a pcm_s16le`。第三方组件分发前核实许可、来源、完整性与受支持平台上的运行。
+- 发行包内不再包含供自有 worker 使用的 Python 运行时，只携带随包 Deno 与 `resources/worker-ts/`；宿主没有 Python 回落，四件资产（Deno、`src/cli.ts`、`deno.json`、`node_modules`）缺任何一件都以 `WORKER_RUNTIME_UNAVAILABLE` 失败，安装脚本在打包阶段直接失败。用户允许官方独立 yt-dlp 程序内置 Python，作为唯一第三方例外；继续支持现有公开或已授权来源及下载行为。ffmpeg 和 ffprobe 继续提供现有媒体处理行为，音频归一化参数保持 `-vn -ac 1 -ar 16000 -c:a pcm_s16le`。第三方组件分发前核实许可、来源、完整性与受支持平台上的运行。
 
 ## URL 下载器
 

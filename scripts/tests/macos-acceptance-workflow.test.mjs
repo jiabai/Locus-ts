@@ -52,7 +52,7 @@ test("builds manual internal Apple Silicon macOS artifacts with read-only permis
   const native = workflow.indexOf("name: Extract, save and reopen real static and dynamic pages");
   assert(prepare >= 0 && build > prepare && native > build);
   assert.match(workflow, /real_system_webview_static_and_dynamic_notes_are_saved_and_reopened -- --ignored --nocapture/);
-  assert.match(workflow, /run:\s*node scripts\/verify-packaged-worker\.mjs/);
+  assert.match(workflow, /run:\s*npm ci --prefix worker-ts/);
   assert.match(
     workflow,
     /EXECUTABLE="\$\(\/usr\/libexec\/PlistBuddy -c 'Print :CFBundleExecutable' "\$APP\/Contents\/Info\.plist"\)"/,
@@ -64,8 +64,10 @@ test("builds manual internal Apple Silicon macOS artifacts with read-only permis
   assert.match(workflow, /test "\$\(lipo -archs "\$BIN"\)" = "\$\{\{ matrix\.arch \}\}"/);
   assert.match(
     workflow,
-    /import funasr_onnx, modelscope, onnxruntime, yt_dlp; import worker_core/,
+    /Packaged resources must not contain a Python runtime/,
   );
+  assert.match(workflow, /test -f "\$RES\/worker-ts\/src\/cli\.ts"/);
+  assert.match(workflow, /test -d "\$RES\/worker-ts\/node_modules"/);
   assert.match(workflow, /bundled deno OK/);
   assert.match(workflow, /codesign --verify --deep --strict --verbose=4 "\$APP"/);
   assert.match(
@@ -85,28 +87,23 @@ test("builds manual internal Apple Silicon macOS artifacts with read-only permis
   assert.match(workflow, /if-no-files-found:\s*error/);
   assert.match(workflow, /path:\s*\|[\s\S]*\.dmg[\s\S]*\.dmg\.sha256/);
 
-  const referencedSecrets = [...workflow.matchAll(/(?:python|ffmpeg|ffprobe)_archive:\s*([A-Z0-9_]+)/g)]
+  const referencedSecrets = [...workflow.matchAll(/(?:ffmpeg|ffprobe)_archive:\s*([A-Z0-9_]+)/g)]
     .map((match) => match[1])
     .sort();
   assert.deepEqual(referencedSecrets, [
     "FRAMEQ_FFMPEG_ARCHIVE_URL_ARM64",
     "FRAMEQ_FFPROBE_ARCHIVE_URL_ARM64",
-    "FRAMEQ_PYTHON_STANDALONE_URL_ARM64",
   ]);
   assert.doesNotMatch(workflow, /MACOS_X64/);
-  for (const component of ["python", "ffmpeg", "ffprobe"]) {
+  for (const component of ["ffmpeg", "ffprobe"]) {
     assert.match(workflow, new RegExp(`secrets\\[matrix\\.${component}_archive\\]`));
   }
-  assert.equal([...workflow.matchAll(/secrets\[/g)].length, 3);
+  assert.equal([...workflow.matchAll(/secrets\[/g)].length, 2);
   assert.doesNotMatch(workflow, /secrets\./);
   // Secret names are repository-level external identities, not code identifiers. The
   // de-branding sweep renamed them to APP_* and every runner received empty values.
   // Keep the neutral APP_* environment variable names that scripts consume while
   // locking the GitHub Secret keys to the names that actually exist in the repo.
-  assert.match(
-    workflow,
-    /APP_PYTHON_STANDALONE_URL:\s*\$\{\{ secrets\[matrix\.python_archive\] \}\}/,
-  );
   assert.match(
     workflow,
     /APP_FFMPEG_ARCHIVE_URL:\s*\$\{\{ secrets\[matrix\.ffmpeg_archive\] \}\}/,
@@ -115,7 +112,7 @@ test("builds manual internal Apple Silicon macOS artifacts with read-only permis
     workflow,
     /APP_FFPROBE_ARCHIVE_URL:\s*\$\{\{ secrets\[matrix\.ffprobe_archive\] \}\}/,
   );
-  assert.doesNotMatch(workflow, /(?:python|ffmpeg|ffprobe)_archive:\s*APP_/);
+  assert.doesNotMatch(workflow, /(?:ffmpeg|ffprobe)_archive:\s*APP_/);
 
   assert.doesNotMatch(workflow, /^\s+(push|pull_request|schedule|release):/m);
   assert.doesNotMatch(workflow, /contents:\s*write/);

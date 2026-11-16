@@ -37,7 +37,6 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       RELEASE_DRAFT: ${{ github.event_name == 'push' || inputs.release_draft }}
-      APP_PYTHON_STANDALONE_URL: ${{ secrets.FRAMEQ_PYTHON_STANDALONE_URL }}
       APP_FFMPEG_ARCHIVE_URL: ${{ secrets.FRAMEQ_FFMPEG_ARCHIVE_URL }}
     steps:
       - name: Checkout
@@ -48,7 +47,9 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: |
+            app/package-lock.json
+            worker-ts/package-lock.json
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -61,13 +62,12 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix app
 
+      - name: Install worker dependencies
+        run: npm ci --prefix worker-ts
+
       - name: Prepare bundled runtime resources
         shell: cmd
         run: node scripts\build-installer.mjs --target windows-x64 --skip-tauri-build
-
-      - name: Verify packaged worker matches canonical source
-        shell: cmd
-        run: node scripts\verify-packaged-worker.mjs
 
       - name: Build and upload the installer artifact
         uses: tauri-apps/tauri-action@v0
@@ -91,7 +91,6 @@ jobs:
     runs-on: macos-15
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-      APP_PYTHON_STANDALONE_URL: ${{ secrets.FRAMEQ_PYTHON_STANDALONE_URL_ARM64 }}
       APP_FFMPEG_ARCHIVE_URL: ${{ secrets.FRAMEQ_FFMPEG_ARCHIVE_URL_ARM64 }}
       APP_FFPROBE_ARCHIVE_URL: ${{ secrets.FRAMEQ_FFPROBE_ARCHIVE_URL_ARM64 }}
     steps:
@@ -103,7 +102,9 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: |
+            app/package-lock.json
+            worker-ts/package-lock.json
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -115,6 +116,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci --prefix app
+
+      - name: Install worker dependencies
+        run: npm ci --prefix worker-ts
 
       - name: Prepare bundled runtime resources
         run: node scripts/build-installer.mjs --target macos-arm64 --skip-tauri-build
@@ -129,12 +133,12 @@ jobs:
         run: |
           APP="app/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Locus.app"
           RES="$APP/Contents/Resources/resources"
-          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$RES/worker" "$RES/python/bin/python3" -c "import funasr_onnx, modelscope, onnxruntime, yt_dlp; import worker_core; print('bundled runtime import OK')"
-          test -f "$RES/python/runtime-manifest.json" && echo "bundled runtime manifest OK"
           DENO_NO_UPDATE_CHECK=1 DENO_DIR="$RUNNER_TEMP/app-deno-cache" "$RES/bin/deno" eval "console.log('bundled deno OK')"
-          if find "$APP/Contents/Resources/resources" \( -name __pycache__ -o -name '*.pyc' \) | grep -q .; then
-            echo "Packaged runtime smoke test mutated the signed app bundle." >&2
-            find "$APP/Contents/Resources/resources" \( -name __pycache__ -o -name '*.pyc' \) >&2
+          test -f "$RES/worker-ts/src/cli.ts"
+          test -d "$RES/worker-ts/node_modules"
+          if find "$APP/Contents/Resources/resources" \( -name python -o -name python3 -o -name 'python*.exe' -o -name __pycache__ -o -name '*.pyc' \) | grep -q .; then
+            echo "Packaged resources must not contain a Python runtime." >&2
+            find "$APP/Contents/Resources/resources" \( -name python -o -name python3 -o -name 'python*.exe' \) >&2
             exit 1
           fi
           codesign --verify --deep --strict --verbose=4 "$APP"

@@ -22,7 +22,7 @@ export const settingsFeatureResources = {
       defaultModelPath: "app-local data/models",
       migrationNotice: {
         title: "默认模型已改为 ONNX 版",
-        body: "安装包不再包含 PyTorch 运行环境，上一版的默认模型已无法直接使用，本机配置已切换到 SenseVoiceSmall-ONNX。需要 PyTorch 版时，先在模型准备面板下载运行时组件，再在这里切换。",
+        body: "安装包不再包含 PyTorch 运行环境，上一版的默认模型已无法直接使用，本机配置已切换到 SenseVoiceSmall-ONNX。旧模型的设置不会再被使用。",
         dismiss: "知道了",
       },
     },
@@ -151,7 +151,7 @@ export const settingsFeatureResources = {
       defaultModelPath: "app-local data/models",
       migrationNotice: {
         title: "預設模型已改為 ONNX 版",
-        body: "安裝包不再包含 PyTorch 執行環境，上一版的預設模型已無法直接使用，本機設定已切換到 SenseVoiceSmall-ONNX。需要 PyTorch 版時，先在模型準備面板下載執行環境元件，再在這裡切換。",
+        body: "安裝包不再包含 PyTorch 執行環境，上一版的預設模型已無法直接使用，本機設定已切換到 SenseVoiceSmall-ONNX。舊模型的設定不會再被使用。",
         dismiss: "知道了",
       },
     },
@@ -280,7 +280,7 @@ export const settingsFeatureResources = {
       defaultModelPath: "app-local data/models",
       migrationNotice: {
         title: "The default model is now the ONNX build",
-        body: "The installer no longer ships the PyTorch runtime, so the previous default model cannot run as installed. This machine now uses SenseVoiceSmall-ONNX. To switch back, download the runtime component in the model panel first, then change the model here.",
+        body: "The installer no longer ships the PyTorch runtime, so the previous default model cannot run as installed. This machine now uses SenseVoiceSmall-ONNX; the old model setting is no longer used.",
         dismiss: "Got it",
       },
     },
