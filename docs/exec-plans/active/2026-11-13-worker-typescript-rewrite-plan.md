@@ -58,7 +58,8 @@
 - [ ] **macOS 实启动与原生依赖**：核验随包 Deno 在 Rust 监督进程下的启动、取消与进程树；核验 `onnxruntime-node` 的 macOS arm64 原生二进制、`--allow-ffi` 与 ASR golden。
 - [ ] **打包验收**：核验 Windows x64 与 macOS Apple Silicon 的原生依赖、官方下载器启动/取消、工作间依赖、安装包体积与第三方许可随附（Deno、onnxruntime、MCP SDK、entities、yaml，yt-dlp GPLv3+ 单列）。
 - [x] 2026-11-17：从发行包移除 Python 并收尾两处 Python 入口——`runtime::worker_launch` 固定返回随包 Deno 的启动参数，删除 `bundled_python_path`、Python 回落、`PYTHON*` 环境与 `vc_runtime` 预检；`WorkerLane` 在用随包 Deno 启动且四件资产不全时以 `WORKER_RUNTIME_UNAVAILABLE` 失败。`web_page/session.rs` 的 `Owner.worker` 改记 `bundled_deno_path` 的文件身份，worker 成员的命令行判定改认 `--save-web-page-stdin` 与 `src/cli.ts`；`--download-runtime-component` 在 TypeScript 与 Python 两侧都不再注册，`APP_PYTORCH_RUNTIME_DIR` 只用于存储校验探针报告旧组件状态。`scripts/build-installer.mjs` 删除 Python standalone 下载、`uv export`、`pip install`、VC++ 运行时 DLL、`runtime-manifest.json`、site-packages 裁剪与 macOS 自包含校验，`worker-ts/node_modules` 缺失即构建失败；`tauri.conf.json` 资源与仓库占位文件只留 `worker-ts` / `bin` / `web` / `webview-host`；`verify-packaged-worker.mjs` 与 `verify-macos-self-contained.mjs` 及其测试删除；发布与 macOS 验收工作流先跑 `npm ci --prefix worker-ts`，并在产物里断言不存在 `python*` 可执行文件；`tauri-dev-fresh-worker.mjs` 改为把 `worker-ts` 组装进资源目录供 `tauri dev` 使用。Validation: `cargo test --lib worker_runtime` 100/100、`cargo test --lib web_page` 17/17；全量 `cargo test --lib` 564 passed / 6 failed / 28 ignored，6 项均为既有失败——4 项落在 `data_storage`、`history_deletion` 与 `web_page` 文件权限套件（本机 ACL/扫描器伪失败），2 项是技术债已登记的对宿主计时敏感用例（`web_cancellation_reaps_real_root_and_pipe_inheriting_descendant`、`endless_validated_progress_cannot_extend_the_absolute_deadline`，单独复跑通过）；`node --test scripts/tests/*.test.mjs` 162/162；`worker-ts-runtime.test.mjs` 含真实 Deno 组装与启动 15/15；`npm --prefix app test -- tauri-window-config` 21/21；文档治理 ERROR/WARN 0/0。
-- [ ] **运行边界与完整验收**：限流、并发与取消；登录受限内容按不支持登录态下载处理，确认返回稳定失败码与提示；小红书分享令牌过期/缺失；工作间真实 checkout/BYOK 计费边界与 MCP 取消；为 macOS 生成并评审 golden，把门禁接入 CI。
+- [x] 2026-11-17：运行边界——登录受限、令牌失效、限流、并发与取消。`BILIBILI_LOGIN_REQUIRED`、`XHS_NOTE_BLOCKED`、`DOUYIN_ROUTER_DATA_*` 经 `VIDEO_DOWNLOAD_FAILED` 的 `CODE: 文案` 传到前端 `extractSafeTechnicalDetails`，新增用例钉住平台码穿过媒体准备层；B 站与抖音文案改为明确「需要登录/会员、不支持登录态下载」。小红书令牌实测：无 token、错 token、旧 token 三种链接都返回 `XHS_NOTE_NOT_FOUND`（页面 4xx），新增 `video.xiaohongshu.notFound` 指引重新复制分享链接，`XHS_NOTE_BLOCKED` 保留「需要登录或未公开」。限流：下载层 429 单独成码 `DOWNLOAD_RATE_LIMITED`，抖音分享页（仍重试 3 次）与媒体流映射 `DOUYIN_RATE_LIMITED`，B 站 HTTP 429 与风控码 -412/-509 映射 `BILIBILI_RATE_LIMITED`（主备地址不再换地址重试），小红书媒体流映射 `XHS_RATE_LIMITED`；前端注册三个新码并补三语文案。并发与取消：`WorkerLane` admission 互斥与 `request_process_cancellation`（Windows `taskkill /T /F`、Unix TERM→KILL）已有真实子进程用例；取消即强杀，进程结束后不会再发起模型请求。工作间计费：`managed draft checkout happens once for the whole tool loop` 与 `the real draft runner wires MCP tools, skills and a single LLM checkout` 覆盖一次 checkout，`DRAFT_SEED_INVALID` 在 checkout 前返回；MCP SDK 默认 60s 请求超时，无需另加。Validation: `npm --prefix worker-ts test` 408/408（新增 7 项：管线码透传 1、B 站限流 2、抖音限流 2、小红书映射 1、下载层 429 1）、`typecheck` 0 错；`npm --prefix app test` 132 文件 / 1551 passed / 1 skipped；`node --test scripts/tests/*.test.mjs` 162/162；文档治理 ERROR/WARN 0/0。
+- [ ] **运行边界与完整验收**：真实托管 checkout 的计费边界（需线上凭证）；为 macOS 生成并评审 golden，把门禁接入 CI。
 
 ## Surprises & Discoveries
 
@@ -199,6 +200,15 @@
   Unlicense，但 PyInstaller 打包的可执行文件含 GPLv3+ 代码，组合作品按 GPLv3+ 分发；
   zipimport 版与源码包只含 Unlicense / ISC / MIT 代码。证据
   `work/ytdlp/{SHA2-256SUMS,release.json}` 与官方 release files 说明。
+- Evidence: **抖音分享页当前对直接抓取下发的是一张没有内容的壳页。** 2026-11-17 用生产请求头
+  （iPhone UA + `Referer: https://www.iesdouyin.com/`）请求 `share/video/<id>/?app=aweme`：
+  公开视频 `7524373044106677544`、`6961737553342991651`、不存在的
+  `7300000000000000000` 与非法 `1` 全部返回 HTTP 200、约 32 KB 的同构 HTML，
+  含 `window._ROUTER_DATA` 但没有 `videoInfoRes`，先访问首页拿到的 `__ac_nonce`
+  Cookie 也不改变结果。也就是说平台 fallback 目前只能得到 `DOUYIN_ROUTER_DATA_MISSING`
+  并重试三次，抖音实际可用的路径是 yt-dlp 主路径（同日冒烟通过）。这不影响失败码语义
+  （缺数据时统一按「已删除/私密/需要登录」提示），但 fallback 的可恢复性需要按
+  平台侧反爬变化重新评估。
 
 ## Decision Log
 

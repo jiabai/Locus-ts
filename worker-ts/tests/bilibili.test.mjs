@@ -312,3 +312,29 @@ async function leftovers(root) {
   const names = await readdir(root);
   return names.filter((name) => name.endsWith('.m4s') || name.endsWith('.part')).sort();
 }
+
+test('a rate limited Bilibili response reports BILIBILI_RATE_LIMITED', () => {
+  // HTTP 429 与风控码 -412 都是「稍后重试」，不能冒充「内容不存在」。
+  assert.throws(
+    () => parseViewResponse({status: 429, headers: {}, body: new Uint8Array(0), url: ''}),
+    (error) => error instanceof BilibiliFallbackError && error.code === 'BILIBILI_RATE_LIMITED',
+  );
+  const payload = Buffer.from(JSON.stringify({code: -412, message: '请求被拦截'}));
+  assert.throws(
+    () => parseViewResponse({status: 200, headers: {}, body: payload, url: ''}),
+    (error) => error instanceof BilibiliFallbackError && error.code === 'BILIBILI_RATE_LIMITED',
+  );
+});
+
+test('a rate limited Bilibili stream does not fall through to DASH download failure', async () => {
+  const client = {
+    async downloadToPath() {
+      throw new SafeDownloadError('DOWNLOAD_RATE_LIMITED', 'Unexpected HTTP status: 429');
+    },
+  };
+  await assert.rejects(
+    downloadFirstAvailableUrl(['https://cdn.example/a.m4s', 'https://cdn.example/b.m4s'],
+      path.join(tmpdir(), 'unused.m4s'), client),
+    (error) => error instanceof BilibiliFallbackError && error.code === 'BILIBILI_RATE_LIMITED',
+  );
+});

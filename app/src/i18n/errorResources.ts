@@ -38,14 +38,18 @@ export const errorResources = {
       bilibili: {
         drmProtected: "该 Bilibili 内容受保护，{{product}} 不会尝试解密或绕过权限。",
         mergeFailed: "Bilibili 视频与音频合并失败，请确认 FFmpeg 可用后重试。",
-        unsupportedContent: "当前仅支持 Bilibili 普通公开视频。",
+        unsupportedContent:
+          "该 Bilibili 内容需要登录、大会员或已失效，{{product}} 不支持登录态下载，请改用公开视频。",
         invalidLink: "无法识别 Bilibili 链接，请使用有效的 BV、av 或 b23.tv 链接。",
         unavailable: "Bilibili 视频信息或分 P 暂不可用。",
         noPlayableStream: "Bilibili 暂未返回可下载的视频和音频流。",
+        rateLimited: "Bilibili 暂时限制了请求频率，请稍后重试。",
       },
       xiaohongshu: {
         imageOnly: "小红书图文笔记暂不支持转写，请改用公开视频笔记。",
-        unavailable: "小红书笔记已失效、需要登录或不可公开访问。",
+        unavailable: "该小红书笔记需要登录或未公开，{{product}} 不支持登录态下载。",
+        notFound:
+          "小红书笔记不存在，或分享链接已失效（分享口令有时效）。请在小红书 App 里重新复制分享链接后再试。",
         rateLimited: "小红书请求暂时受限，请稍后重试。",
         noPlayableStream: "小红书暂未返回可播放的视频流。",
         parseFailed: "小红书页面结构暂时无法解析，请稍后重试。",
@@ -54,8 +58,10 @@ export const errorResources = {
         downloadFailed: "小红书公开视频下载失败，请重新复制公开链接后重试。",
       },
       douyin: {
-        noPlayableStream: "抖音分享页暂未返回可播放的视频流。",
+        noPlayableStream:
+          "未能从抖音分享页取到视频：作品可能已删除、设为私密或需要登录，请稍后重试或改用其他公开分享链接。",
         invalidLink: "无法识别抖音链接，请重新复制公开分享链接。",
+        rateLimited: "抖音暂时限制了请求频率，请稍后重试。",
       },
     },
     audio: { extractionFailed: "音频提取失败，请确认本地媒体文件可用后重试。" },
@@ -161,14 +167,18 @@ export const errorResources = {
       bilibili: {
         drmProtected: "此 Bilibili 內容受保護，{{product}} 不會嘗試解密或繞過權限。",
         mergeFailed: "Bilibili 影片與音訊合併失敗，請確認 FFmpeg 可用後重試。",
-        unsupportedContent: "目前僅支援 Bilibili 一般公開影片。",
+        unsupportedContent:
+          "該 Bilibili 內容需要登入、大會員或已失效，{{product}} 不支援登入狀態下載，請改用公開影片。",
         invalidLink: "無法辨識 Bilibili 連結，請使用有效的 BV、av 或 b23.tv 連結。",
         unavailable: "Bilibili 影片資訊或分 P 暫時無法使用。",
         noPlayableStream: "Bilibili 暫未回傳可下載的影片與音訊串流。",
+        rateLimited: "Bilibili 暫時限制了請求頻率，請稍後重試。",
       },
       xiaohongshu: {
         imageOnly: "小紅書圖文筆記暫不支援轉寫，請改用公開影片筆記。",
-        unavailable: "小紅書筆記已失效、需要登入或無法公開存取。",
+        unavailable: "該小紅書筆記需要登入或未公開，{{product}} 不支援登入狀態下載。",
+        notFound:
+          "小紅書筆記不存在，或分享連結已失效（分享口令有時效）。請在小紅書 App 裡重新複製分享連結後再試。",
         rateLimited: "小紅書請求暫時受限，請稍後重試。",
         noPlayableStream: "小紅書暫未回傳可播放的影片串流。",
         parseFailed: "小紅書頁面結構暫時無法解析，請稍後重試。",
@@ -177,8 +187,10 @@ export const errorResources = {
         downloadFailed: "小紅書公開影片下載失敗，請重新複製公開連結後重試。",
       },
       douyin: {
-        noPlayableStream: "抖音分享頁暫未回傳可播放的影片串流。",
+        noPlayableStream:
+          "無法從抖音分享頁取得影片：作品可能已刪除、設為私密或需要登入，請稍後重試或改用其他公開分享連結。",
         invalidLink: "無法辨識抖音連結，請重新複製公開分享連結。",
+        rateLimited: "抖音暫時限制了請求頻率，請稍後重試。",
       },
     },
     audio: { extractionFailed: "音訊擷取失敗，請確認本機媒體檔案可用後重試。" },
@@ -284,14 +296,18 @@ export const errorResources = {
       bilibili: {
         drmProtected: "This Bilibili content is protected. {{product}} will not decrypt it or bypass access controls.",
         mergeFailed: "Bilibili video and audio could not be merged. Confirm that FFmpeg is available.",
-        unsupportedContent: "{{product}} currently supports ordinary public Bilibili videos only.",
+        unsupportedContent:
+          "This Bilibili video needs a login, Premium membership, or is no longer available. {{product}} never downloads with your account, so use a public video instead.",
         invalidLink: "{{product}} could not recognize the Bilibili link. Use a valid BV, av, or b23.tv link.",
         unavailable: "The Bilibili video details or selected part are unavailable.",
         noPlayableStream: "Bilibili did not provide downloadable video and audio streams.",
+        rateLimited: "Bilibili is temporarily rate limiting requests. Try again later.",
       },
       xiaohongshu: {
         imageOnly: "Image-only Xiaohongshu notes cannot be transcribed. Use a public video note.",
-        unavailable: "The Xiaohongshu note expired, requires sign-in, or is not publicly accessible.",
+        unavailable: "This Xiaohongshu note requires a login or is not public. {{product}} never downloads with your account.",
+        notFound:
+          "The Xiaohongshu note does not exist, or the share link has expired (share tokens are time-limited). Copy the share link again from the Xiaohongshu app and retry.",
         rateLimited: "Xiaohongshu is temporarily rate limiting requests. Try again later.",
         noPlayableStream: "Xiaohongshu did not provide a playable video stream.",
         parseFailed: "{{product}} could not parse the Xiaohongshu page structure. Try again later.",
@@ -300,8 +316,10 @@ export const errorResources = {
         downloadFailed: "The public Xiaohongshu video could not be downloaded. Copy the public link again.",
       },
       douyin: {
-        noPlayableStream: "The Douyin share page did not provide a playable video stream.",
+        noPlayableStream:
+          "No video could be read from the Douyin share page. The post may be deleted, private, or need a login; try again later or use another public share link.",
         invalidLink: "{{product}} could not recognize the Douyin link. Copy the public share link again.",
+        rateLimited: "Douyin is temporarily rate limiting requests. Try again later.",
       },
     },
     audio: { extractionFailed: "Audio extraction failed. Confirm that the local media file is available." },

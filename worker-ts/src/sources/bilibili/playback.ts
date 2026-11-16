@@ -136,6 +136,12 @@ function jsonResponse(
       'Bilibili video requires login or account authorization.',
     );
   }
+  if (response.status === 429) {
+    throw new BilibiliFallbackError(
+      'BILIBILI_RATE_LIMITED',
+      'Bilibili rate limited the API request.',
+    );
+  }
   if (response.status < 200 || response.status >= 300 || response.body.length === 0) {
     throw new BilibiliFallbackError(unavailableCode, 'Bilibili API response was unavailable.');
   }
@@ -160,6 +166,13 @@ function apiData(
   const code = getInt(payload, 'code');
   if (code !== 0) {
     const message = getStr(payload, 'message') || getStr(payload, 'msg');
+    // -412「请求被拦截」与 -509「请求过于频繁」是风控限流，不该说成内容不存在。
+    if (code === -412 || code === -509) {
+      throw new BilibiliFallbackError(
+        'BILIBILI_RATE_LIMITED',
+        'Bilibili rate limited the API request.',
+      );
+    }
     const lowered = message.toLowerCase();
     const loginCodes = new Set([-101, -102, -104, -404, -403]);
     const markers = ['login', '登录', '权限', '会员', 'vip'];

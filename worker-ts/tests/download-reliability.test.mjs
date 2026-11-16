@@ -126,3 +126,21 @@ test('a missing destination parent directory is created', async () => {
     await rm(root, {recursive: true, force: true});
   }
 });
+
+test('a 429 response is reported as rate limiting, not as an invalid status', async () => {
+  const root = await makeRoot();
+  try {
+    const destination = path.join(root, 'video.mp4');
+    await assert.rejects(
+      writeHttpStreamAtomically(
+        {status: 429, headers: {}, body: new Uint8Array(0), url: 'https://cdn.example/video.mp4'},
+        [],
+        destination,
+        {noProgressTimeoutSeconds: 1},
+      ),
+      (error) => error instanceof SafeDownloadError && error.code === 'DOWNLOAD_RATE_LIMITED',
+    );
+  } finally {
+    await rm(root, {recursive: true, force: true});
+  }
+});

@@ -1152,6 +1152,14 @@
 
 ## 已完成
 
+- [x] 运行边界：登录受限、令牌失效、限流、并发与取消（2026-11-17）— ✅ 三平台失败码能到达用户界面，限流不再冒充「下载失败」或「内容不存在」。
+  登录受限：`BILIBILI_LOGIN_REQUIRED`、`XHS_NOTE_BLOCKED`、`DOUYIN_ROUTER_DATA_*` 经 `VIDEO_DOWNLOAD_FAILED` 的 `CODE: 文案` 传到前端原因码，新增用例钉住平台码穿过媒体准备层；B 站与抖音文案明确「需要登录/会员、不支持登录态下载」。
+  令牌失效：无 token、错 token、旧 token 的小红书链接实测都返回 `XHS_NOTE_NOT_FOUND`，新增 `video.xiaohongshu.notFound` 指引重新复制分享链接。
+  限流：下载层 429 单独成 `DOWNLOAD_RATE_LIMITED`，抖音分享页（仍重试 3 次）与媒体流 → `DOUYIN_RATE_LIMITED`，B 站 HTTP 429 与 -412/-509 → `BILIBILI_RATE_LIMITED`（不再换主备地址），小红书媒体流 → `XHS_RATE_LIMITED`；前端注册新码并补三语文案。
+  并发与取消：admission 互斥、Windows `taskkill /T /F` 与 Unix TERM→KILL 已有真实子进程用例，取消后不再发起模型请求；工作间一次 checkout 与种子校验先于 checkout 也已有用例。
+  未做：真实托管 checkout 的计费边界（需线上凭证）、macOS golden 与 CI 接线，仍留在执行计划的「运行边界与完整验收」。
+  门禁：worker-ts 408/408、typecheck 0 错；前端 132 文件 / 1551 passed / 1 skipped；脚本 162/162；文档治理 0/0。
+
 - [x] 从发行包移除 Python 并收尾两处 Python 入口（2026-11-17）— ✅ 发行包只带随包 Deno 与 `resources/worker-ts/`，宿主没有 Python 回落。
   宿主：`runtime::worker_launch` 固定拼随包 Deno 的启动参数，删除 `bundled_python_path`、`python_worker_launch`、`worker_python_bootstrap_env` 与全部 `PYTHON*` 环境；`WorkerLane` 在用随包 Deno 启动且四件资产不全时返回 `WORKER_RUNTIME_UNAVAILABLE`；`vc_runtime` 模块（Python C 扩展的 VC++ DLL 预检）整体删除。`web_page/session.rs` 的 `Owner.worker` 改记 `bundled_deno_path` 的文件身份，worker 成员命令行改认 `--save-web-page-stdin` 与 `src/cli.ts`；孤儿进程与 ownership 验收夹具改用随包 Deno 保持长驻子进程。
   打包：`build-installer.mjs` 删除 Python standalone 下载、`uv export`、`pip install`、VC++ DLL、`runtime-manifest.json`、site-packages 裁剪与 macOS 自包含校验，`worker-ts/node_modules` 缺失即失败；`tauri.conf.json` 资源只留 `worker-ts` / `bin` / `web` / `webview-host`；仓库里的 `resources/python`、`resources/worker`、`pyproject.toml`、`.env.template` 占位文件删除；`verify-packaged-worker.mjs` 与 `verify-macos-self-contained.mjs` 及其测试删除；`tauri-dev-fresh-worker.mjs` 改为把 `worker-ts` 组装进资源目录。

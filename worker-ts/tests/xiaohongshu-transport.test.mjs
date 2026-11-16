@@ -13,6 +13,7 @@ import {decodeResponseBody} from '../src/sources/xiaohongshu/page.ts';
 import {
   FetchXiaohongshuHttpClient,
   downloadSubtitleToPath,
+  mapDownloadError,
   mediaHeaders,
   pageHeaders,
 } from '../src/sources/xiaohongshu/transport.ts';
@@ -206,4 +207,11 @@ test('stalled stream keeps the partial file for the next attempt', async () => {
     server.close();
     await rm(root, {recursive: true, force: true});
   }
+});
+
+test('a rate limited Xiaohongshu stream maps to XHS_RATE_LIMITED', () => {
+  const mapped = mapDownloadError(
+    new SafeDownloadError('DOWNLOAD_RATE_LIMITED', 'Download was rate limited by the server.'),
+  );
+  assert.equal(mapped.code, 'XHS_RATE_LIMITED');
 });

@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import {SafeDownloadError} from '../src/download-reliability.ts';
 import {downloadDouyinVideo} from '../src/sources/douyin/fallback.ts';
 import {FetchDouyinHttpClient} from '../src/sources/douyin/transport.ts';
 
@@ -151,6 +152,67 @@ test('a stalled stream keeps the partial file and reports DOWNLOAD_STALLED', asy
   } finally {
     server.closeAllConnections();
     server.close();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('a 429 share page reports DOUYIN_RATE_LIMITED after the retries', async () => {
+  // 分享页地址是固定主机，测试直接注入客户端，避免把限流用例变成公网请求。
+  let attempts = 0;
+  const client = {
+    async get() {
+      attempts += 1;
+      return {status: 429, headers: {}, body: new Uint8Array(0),
+        url: `https://www.iesdouyin.com/share/video/${AWEME_ID}/`};
+    },
+    async downloadToPath() {
+      throw new Error('the share page never produced a media URL');
+    },
+  };
+  const root = await mkdtemp(path.join(tmpdir(), 'locus-douyin-limit-'));
+  try {
+    await assert.rejects(
+      downloadDouyinVideo(
+        `https://www.iesdouyin.com/share/video/${AWEME_ID}/`,
+        root,
+        {httpClient: client, sleeper: async () => {}, random: () => 0},
+      ),
+      (error) => {
+        assert.equal(error.code, 'DOUYIN_RATE_LIMITED');
+        return true;
+      },
+    );
+    assert.equal(attempts, 3);
+  } finally {
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('a 429 media stream reports DOUYIN_RATE_LIMITED instead of a generic failure', async () => {
+  const client = {
+    async get() {
+      return {status: 200, headers: {}, url: '',
+        body: Buffer.from(sharePageHtml('https://cdn.example/media.mp4'))};
+    },
+    async downloadToPath() {
+      throw new SafeDownloadError('DOWNLOAD_RATE_LIMITED',
+        'Download was rate limited by the server.');
+    },
+  };
+  const root = await mkdtemp(path.join(tmpdir(), 'locus-douyin-media-limit-'));
+  try {
+    await assert.rejects(
+      downloadDouyinVideo(
+        `https://www.iesdouyin.com/share/video/${AWEME_ID}/`,
+        root,
+        {httpClient: client, sleeper: async () => {}, random: () => 0},
+      ),
+      (error) => {
+        assert.equal(error.code, 'DOUYIN_RATE_LIMITED');
+        return true;
+      },
+    );
+  } finally {
     await rm(root, {recursive: true, force: true});
   }
 });

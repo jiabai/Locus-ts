@@ -78,7 +78,6 @@ export async function downloadOrderedCandidates(
   await mkdir(outputDir, {recursive: true});
   const outputPath = path.join(outputDir, `${awemeId}.mp4`);
   const partPath = `${outputPath}.part`;
-  let lastError: unknown = null;
   const total = candidates.length;
 
   for (const [index, candidate] of candidates.entries()) {
@@ -95,7 +94,14 @@ export async function downloadOrderedCandidates(
         });
         return outputPath;
       } catch (error) {
-        lastError = error;
+        // 限流对所有候选地址一视同仁，换一个地址也没有意义。
+        if (error instanceof SafeDownloadError && error.code === 'DOWNLOAD_RATE_LIMITED') {
+          await rm(partPath, {force: true});
+          throw new DouyinFallbackError(
+            'DOUYIN_RATE_LIMITED',
+            'Douyin rate limited the media stream download.',
+          );
+        }
         if (attempt === 1 && error instanceof SafeDownloadError
           && RESUMABLE_DOWNLOAD_ERROR_CODES.has(error.code)) {
           continue;

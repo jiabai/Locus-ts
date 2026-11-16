@@ -131,9 +131,10 @@ export const VIDEO_DOWNLOAD_REASON_MESSAGE_CODES = {
   BILIBILI_PART_NOT_FOUND: "video.bilibili.unavailable",
   BILIBILI_NO_PLAYABLE_STREAM: "video.bilibili.noPlayableStream",
   BILIBILI_DASH_DOWNLOAD_FAILED: "video.bilibili.noPlayableStream",
+  BILIBILI_RATE_LIMITED: "video.bilibili.rateLimited",
   XHS_IMAGE_ONLY: "video.xiaohongshu.imageOnly",
   XHS_NOTE_BLOCKED: "video.xiaohongshu.unavailable",
-  XHS_NOTE_NOT_FOUND: "video.xiaohongshu.unavailable",
+  XHS_NOTE_NOT_FOUND: "video.xiaohongshu.notFound",
   XHS_RATE_LIMITED: "video.xiaohongshu.rateLimited",
   XHS_NO_PLAYABLE_STREAM: "video.xiaohongshu.noPlayableStream",
   XHS_INITIAL_STATE_MISSING: "video.xiaohongshu.parseFailed",
@@ -153,6 +154,7 @@ export const VIDEO_DOWNLOAD_REASON_MESSAGE_CODES = {
   DOUYIN_ROUTER_DATA_MISSING: "video.douyin.noPlayableStream",
   DOUYIN_ROUTER_DATA_MALFORMED: "video.douyin.noPlayableStream",
   DOUYIN_ID_PARSE_FAILED: "video.douyin.invalidLink",
+  DOUYIN_RATE_LIMITED: "video.douyin.rateLimited",
 } as const satisfies Record<VideoDownloadReasonCode, string>;
 
 type KnownWorkerMessageCode =

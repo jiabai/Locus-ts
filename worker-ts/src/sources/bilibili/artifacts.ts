@@ -43,6 +43,13 @@ export async function downloadFirstAvailableUrl(
       if (!(error instanceof SafeDownloadError) && !(error instanceof BilibiliFallbackError)) {
         throw error;
       }
+      // 限流对主备地址一视同仁，换地址只会再被限一次。
+      if (error instanceof SafeDownloadError && error.code === 'DOWNLOAD_RATE_LIMITED') {
+        throw new BilibiliFallbackError(
+          'BILIBILI_RATE_LIMITED',
+          'Bilibili rate limited the media stream download.',
+        );
+      }
       lastError = error;
       continue;
     }

@@ -103,6 +103,12 @@ export async function downloadSubtitleToPath(
 
 export function mapDownloadError(error: unknown): XiaohongshuFallbackError {
   if (error instanceof SafeDownloadError) {
+    if (error.code === 'DOWNLOAD_RATE_LIMITED') {
+      return new XiaohongshuFallbackError(
+        'XHS_RATE_LIMITED',
+        'Xiaohongshu rate limited the media stream download.',
+      );
+    }
     if (error.code === 'DOWNLOAD_SIZE_EXCEEDED') {
       return new XiaohongshuFallbackError(
         'XHS_VIDEO_TOO_LARGE',

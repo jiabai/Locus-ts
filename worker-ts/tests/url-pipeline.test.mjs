@@ -11,6 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {runCommand} from '../src/media/command.ts';
+import {FallbackDownloadError} from '../src/media/download.ts';
 import {identifySource} from '../src/sources/source-identity.ts';
 import {runProcessVideoOnce} from '../src/worker-service.ts';
 
@@ -193,6 +194,48 @@ test('a download failure writes a failed manifest with a task id',
     assert.equal(manifest.status, 'failed');
     assert.equal(manifest.error.code, 'VIDEO_DOWNLOAD_FAILED');
   });
+
+test('a platform login failure keeps its reason code in the failed manifest', async () => {
+  // 前端按「VIDEO_DOWNLOAD_FAILED + message 首行 CODE:」给具体文案，
+  // 所以平台码必须原样穿过媒体准备层，不能在聚合时被吞掉。
+  const root = makeRoot();
+  const bilibiliUrl = 'https://www.bilibili.com/video/BV1xx411c7mD';
+  const identity = identifySource(bilibiliUrl);
+  const result = await runProcessVideoOnce({
+    contract_version: 3, url: bilibiliUrl, asr_model: MODEL,
+  }, options(root, {
+    sourceResolver: async (url) => ({downloadUrl: url, identity}),
+    runner: makeRunner(undefined, {downloadFails: true}),
+    strategies: [{
+      commandName: 'bilibili-fallback',
+      shouldAttempt: () => true,
+      async download() {
+        throw new FallbackDownloadError(
+          'BILIBILI_LOGIN_REQUIRED',
+          'Bilibili video requires login or account authorization.',
+        );
+      },
+    }],
+  }));
+
+  assert.equal(result.status, 'failed');
+  assert.equal(result.error.code, 'VIDEO_DOWNLOAD_FAILED');
+  assert.equal(result.error.stage, 'video_extracting');
+  assert.equal(
+    result.error.message,
+    'BILIBILI_LOGIN_REQUIRED: Media download command failed.',
+  );
+
+  const manifestPath = path.join(root, 'outputs', 'tasks',
+    `20261114-120000-bilibili-${identity.stableId}`, 'task.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  assert.equal(manifest.status, 'failed');
+  assert.equal(manifest.error.code, 'VIDEO_DOWNLOAD_FAILED');
+  assert.equal(
+    manifest.error.message,
+    'BILIBILI_LOGIN_REQUIRED: Media download command failed.',
+  );
+});
 
 test('an invalid request never resolves a source or creates a task', async () => {
   const root = makeRoot();
