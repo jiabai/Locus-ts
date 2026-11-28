@@ -2,6 +2,7 @@ use super::facade::AsrModelDownloadJob;
 #[cfg(test)]
 use crate::account;
 use crate::llm_providers::WorkerLlmConfig;
+use crate::runtime::worker_path_string;
 use crate::settings::{
     legacy_local_llm_env_removals, LLM_API_KEY_ENV, LLM_BASE_URL_ENV, LLM_MODEL_ENV,
     LLM_PROVIDER_ENV, LLM_TIMEOUT_ENV, ANYSEARCH_CHECKOUT_URL_ENV, ANYSEARCH_SESSION_TOKEN_ENV,
@@ -10,7 +11,7 @@ use crate::settings::{
 };
 use crate::task_manifest;
 use crate::{
-    path_to_env_string, worker_launch, worker_runtime_bootstrap_env, RuntimePaths,
+    worker_launch, worker_runtime_bootstrap_env, RuntimePaths,
     ALLOW_REAL_ASR_ENV, CACHE_DIR_ENV, MODEL_DIR_ENV, OUTPUT_DIR_ENV, RESOURCE_DIR_ENV, USER_DATA_DIR_ENV,
 };
 #[cfg(test)]
@@ -48,10 +49,18 @@ pub(in crate::worker_runtime) struct WorkerCommandSpec {
     pub(in crate::worker_runtime) current_dir: PathBuf,
 }
 
+#[cfg(test)]
 impl WorkerCommandSpec {
-    #[cfg(test)]
     pub(in crate::worker_runtime) fn env_map(&self) -> HashMap<String, String> {
         self.env.iter().cloned().collect()
+    }
+
+    pub(super) fn assert_env_path(&self, key: &str, expected: impl AsRef<std::path::Path>) {
+        assert_eq!(
+            self.env_map()[key],
+            expected.as_ref().to_str().expect("UTF-8 fixture path"),
+            "{key}"
+        );
     }
 }
 
@@ -109,15 +118,15 @@ pub(super) fn build_asr_model_download_command_spec(
     env.extend([
         (
             MODEL_DIR_ENV.to_string(),
-            path_to_env_string(paths.models_root()?),
+            worker_path_string(paths.models_root()?),
         ),
         (
             RESOURCE_DIR_ENV.to_string(),
-            path_to_env_string(&paths.resource_dir),
+            worker_path_string(&paths.resource_dir),
         ),
         (
             USER_DATA_DIR_ENV.to_string(),
-            path_to_env_string(&paths.user_data_dir),
+            worker_path_string(&paths.user_data_dir),
         ),
     ]);
 
@@ -142,8 +151,8 @@ pub(super) fn build_storage_validation_command_spec(
     }).collect::<Vec<_>>();
     env.extend([
         ("PATH".into(), storage_validation_path(paths)?),
-        (MODEL_DIR_ENV.into(), path_to_env_string(&data.models_root)),
-        (crate::DENO_DIR_ENV.into(), path_to_env_string(paths.user_data_dir.join("deno"))),
+        (MODEL_DIR_ENV.into(), worker_path_string(&data.models_root)),
+        (crate::DENO_DIR_ENV.into(), worker_path_string(paths.user_data_dir.join("deno"))),
         (crate::DENO_NO_UPDATE_CHECK_ENV.into(), "1".into()),
     ]);
     Ok(WorkerCommandSpec {
@@ -218,22 +227,22 @@ pub(super) fn build_worker_command_spec_with_llm(
     let launch = worker_launch(&paths.resource_dir, crate::WORKER_TS_ENTRY);
     let mut env = worker_runtime_bootstrap_env(paths)?;
     env.extend([
-        (OUTPUT_DIR_ENV.to_string(), path_to_env_string(output_root)),
+        (OUTPUT_DIR_ENV.to_string(), worker_path_string(output_root)),
         (
             CACHE_DIR_ENV.to_string(),
-            path_to_env_string(paths.cache_root()?),
+            worker_path_string(paths.cache_root()?),
         ),
         (
             MODEL_DIR_ENV.to_string(),
-            path_to_env_string(paths.models_root()?),
+            worker_path_string(paths.models_root()?),
         ),
         (
             RESOURCE_DIR_ENV.to_string(),
-            path_to_env_string(&paths.resource_dir),
+            worker_path_string(&paths.resource_dir),
         ),
         (
             USER_DATA_DIR_ENV.to_string(),
-            path_to_env_string(&paths.user_data_dir),
+            worker_path_string(&paths.user_data_dir),
         ),
         (ALLOW_REAL_ASR_ENV.to_string(), "1".to_string()),
     ]);
@@ -366,7 +375,7 @@ mod tests {
     };
     use crate::account::ServerManagedLlmInvocation;
     use crate::worker_runtime::facade::AsrModelDownloadJob;
-    use crate::{bundled_deno_path, path_to_env_string, RuntimePaths};
+    use crate::{bundled_deno_path, RuntimePaths};
     use std::path::PathBuf;
 
     fn command_test_paths() -> RuntimePaths {
@@ -386,14 +395,14 @@ mod tests {
         let mut args = vec![
             "run".to_string(),
             "--config".to_string(),
-            path_to_env_string(root.join("deno.json")),
+            root.join("deno.json").display().to_string(),
             "--allow-read".to_string(),
             "--allow-write".to_string(),
             "--allow-ffi".to_string(),
             "--allow-run".to_string(),
             "--allow-net".to_string(),
             "--allow-env".to_string(),
-            path_to_env_string(root.join(entry)),
+            root.join(entry).display().to_string(),
         ];
         args.extend(mode_args.iter().map(|value| (*value).to_string()));
         args
@@ -459,17 +468,17 @@ mod tests {
         let probe = build_storage_validation_command_spec(&paths, &paths.data_paths().unwrap()).expect("readonly probe command");
         for command in [&worker, &model, &probe] {
             assert_eq!(command.current_dir, paths.user_data_dir);
-            assert_eq!(command.env_map().get("APP_MODEL_DIR"), Some(&path_to_env_string(target.join("models"))));
+            command.assert_env_path("APP_MODEL_DIR", target.join("models"));
         }
         for command in [&worker, &model] {
-            assert_eq!(command.env_map().get("APP_USER_DATA_DIR"), Some(&path_to_env_string(&paths.user_data_dir)));
-            assert_eq!(command.env_map().get("APP_RESOURCE_DIR"), Some(&path_to_env_string(&paths.resource_dir)));
+            command.assert_env_path("APP_USER_DATA_DIR", &paths.user_data_dir);
+            command.assert_env_path("APP_RESOURCE_DIR", &paths.resource_dir);
         }
-        assert_eq!(worker.env_map().get("APP_OUTPUT_DIR"), Some(&path_to_env_string(target.join("outputs"))));
-        assert_eq!(worker.env_map().get("APP_CACHE_DIR"), Some(&path_to_env_string(target.join("cache"))));
+        worker.assert_env_path("APP_OUTPUT_DIR", target.join("outputs"));
+        worker.assert_env_path("APP_CACHE_DIR", target.join("cache"));
         assert_eq!(probe.args, deno_args(&paths, crate::WORKER_TS_STORAGE_VALIDATION_ENTRY, &[]));
         assert!(probe.stdin_payload.is_none());
-        assert_eq!(probe.env_map().get("DENO_DIR"), Some(&path_to_env_string(paths.user_data_dir.join("deno"))));
+        probe.assert_env_path("DENO_DIR", paths.user_data_dir.join("deno"));
         assert!(!probe.env.iter().any(|(key, _)| key.starts_with("APP_LLM_") || key.starts_with("APP_ANYSEARCH_")));
     }
 
@@ -493,10 +502,7 @@ mod tests {
         );
         assert_eq!(spec.stdin_payload, None);
         assert_eq!(spec.current_dir, paths.user_data_dir);
-        assert_eq!(
-            env.get("APP_MODEL_DIR"),
-            Some(&path_to_env_string(paths.user_data_dir.join("models")))
-        );
+        spec.assert_env_path("APP_MODEL_DIR", paths.user_data_dir.join("models"));
         for key in [
             "DENO_DIR",
             "DENO_NO_UPDATE_CHECK",
@@ -535,26 +541,11 @@ mod tests {
         assert!(!env.values().any(|value| value.contains(request_json)));
         assert!(!spec.program.to_string_lossy().contains("uv"));
         assert!(!spec.args.iter().any(|arg| arg == "uv"));
-        assert_eq!(
-            env.get("DENO_DIR"),
-            Some(&path_to_env_string(paths.user_data_dir.join("deno")))
-        );
-        assert_eq!(
-            env.get("APP_OUTPUT_DIR"),
-            Some(&path_to_env_string(paths.user_data_dir.join("outputs")))
-        );
-        assert_eq!(
-            env.get("APP_CACHE_DIR"),
-            Some(&path_to_env_string(paths.user_data_dir.join("cache")))
-        );
-        assert_eq!(
-            env.get("APP_MODEL_DIR"),
-            Some(&path_to_env_string(paths.user_data_dir.join("models")))
-        );
-        assert_eq!(
-            env.get("APP_RESOURCE_DIR"),
-            Some(&path_to_env_string(&paths.resource_dir))
-        );
+        spec.assert_env_path("DENO_DIR", paths.user_data_dir.join("deno"));
+        spec.assert_env_path("APP_OUTPUT_DIR", paths.user_data_dir.join("outputs"));
+        spec.assert_env_path("APP_CACHE_DIR", paths.user_data_dir.join("cache"));
+        spec.assert_env_path("APP_MODEL_DIR", paths.user_data_dir.join("models"));
+        spec.assert_env_path("APP_RESOURCE_DIR", &paths.resource_dir);
         assert_eq!(env.get("APP_ALLOW_REAL_ASR"), Some(&"1".to_string()));
         assert_removes_legacy_local_llm_env(&spec);
         assert_eq!(spec.current_dir, paths.user_data_dir);
@@ -912,10 +903,7 @@ mod tests {
             spec.args.last().map(String::as_str),
             Some("--process-local-media-stdin")
         );
-        assert_eq!(
-            env.get("DENO_DIR"),
-            Some(&path_to_env_string(paths.user_data_dir.join("deno")))
-        );
+        spec.assert_env_path("DENO_DIR", paths.user_data_dir.join("deno"));
         assert_eq!(env.get("DENO_NO_UPDATE_CHECK"), Some(&"1".to_string()));
         assert!(!env.contains_key("PYTHONPATH"));
         assert!(!env.contains_key("PYTHONUTF8"));
@@ -924,10 +912,7 @@ mod tests {
             std::env::split_paths(env.get("PATH").unwrap()).next(),
             Some(paths.resource_dir.join("bin"))
         );
-        assert_eq!(
-            env.get(crate::YTDLP_PATH_ENV),
-            Some(&path_to_env_string(crate::bundled_ytdlp_path(&paths.resource_dir)))
-        );
+        spec.assert_env_path(crate::YTDLP_PATH_ENV, crate::bundled_ytdlp_path(&paths.resource_dir));
     }
 
     #[test]

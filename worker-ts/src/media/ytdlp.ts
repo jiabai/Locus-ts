@@ -177,7 +177,8 @@ export function outputTemplate(outputDir: string): string {
   const parts = posix.split('/').filter((part) => part.length > 0 && part !== '.');
   let prefix = '';
   if (absolute) {
-    prefix = '/';
+    // Windows 扩展路径和 UNC 路径需要保留开头的两个斜杠。
+    prefix = posix.startsWith('//') && !posix.startsWith('///') ? '//' : '/';
   } else if (/^[A-Za-z]:$/u.test(parts[0] ?? '')) {
     prefix = `${parts.shift()}/`;
   }

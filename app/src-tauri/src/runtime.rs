@@ -171,10 +171,10 @@ pub(crate) fn deno_worker_launch(resource_dir: &Path, entry: &str) -> WorkerLaun
     let mut runtime_args = vec![
         "run".to_string(),
         "--config".to_string(),
-        path_to_env_string(root.join("deno.json")),
+        worker_path_string(root.join("deno.json")),
     ];
     runtime_args.extend(WORKER_TS_DENO_PERMISSIONS.iter().map(|value| (*value).to_string()));
-    runtime_args.push(path_to_env_string(root.join(entry)));
+    runtime_args.push(worker_path_string(root.join(entry)));
     WorkerLaunch {
         program: bundled_deno_path(resource_dir),
         runtime_args,
@@ -199,6 +199,11 @@ pub(crate) fn path_to_env_string(path: impl AsRef<Path>) -> String {
     path.as_ref().to_string_lossy().replace('\\', "/")
 }
 
+/// Deno 参数和子进程环境需要保留 Windows 扩展路径的前缀及反斜杠。
+pub(crate) fn worker_path_string(path: impl AsRef<Path>) -> String {
+    path.as_ref().to_string_lossy().into_owned()
+}
+
 /// worker 的基础环境：随包 `bin/` 放在 PATH 最前（ffmpeg、ffprobe、yt-dlp 都在那里），
 /// `DENO_DIR` 指到用户数据目录下，让模块缓存落在自己的目录里（默认位置在 macOS/Linux
 /// 上是 `$HOME/.cache/deno`，发行包不该写那里），并关掉更新检查以免启动时多一次网络请求。
@@ -212,7 +217,7 @@ pub(crate) fn worker_runtime_bootstrap_env(
         ),
         (
             DENO_DIR_ENV.to_string(),
-            path_to_env_string(paths.user_data_dir.join("deno")),
+            worker_path_string(paths.user_data_dir.join("deno")),
         ),
         (DENO_NO_UPDATE_CHECK_ENV.to_string(), "1".to_string()),
     ];
@@ -220,7 +225,7 @@ pub(crate) fn worker_runtime_bootstrap_env(
     // 让下载器解析不依赖启动目录；开发环境没有随包资产时保留外部环境变量。
     let ytdlp = bundled_ytdlp_path(&paths.resource_dir);
     if ytdlp.is_file() {
-        env.push((YTDLP_PATH_ENV.to_string(), path_to_env_string(ytdlp)));
+        env.push((YTDLP_PATH_ENV.to_string(), worker_path_string(ytdlp)));
     }
     Ok(env)
 }
@@ -298,9 +303,30 @@ mod tests {
             .iter()
             .find(|(key, _)| key == YTDLP_PATH_ENV)
             .map(|(_, value)| value.as_str());
-        let expected = ytdlp.to_string_lossy().replace('\\', "/");
+        let expected = ytdlp.to_string_lossy();
 
-        assert_eq!(value, Some(expected.as_str()));
+        assert_eq!(value, Some(expected.as_ref()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn deno_launch_preserves_verbatim_drive_and_unc_paths() {
+        for root in [r"\\?\D:\Locus 项目", r"\\?\UNC\server\share\Locus 项目"] {
+            for (entry, filename) in [
+                (super::WORKER_TS_ENTRY, "cli.ts"),
+                (
+                    super::WORKER_TS_STORAGE_VALIDATION_ENTRY,
+                    "storage-validation-main.ts",
+                ),
+            ] {
+                let launch = super::worker_launch(std::path::Path::new(root), entry);
+                assert_eq!(launch.runtime_args[2], format!(r"{root}\worker-ts\deno.json"));
+                assert_eq!(
+                    launch.runtime_args.last().unwrap(),
+                    &format!(r"{root}\worker-ts\src\{filename}")
+                );
+            }
+        }
     }
 
     #[test]

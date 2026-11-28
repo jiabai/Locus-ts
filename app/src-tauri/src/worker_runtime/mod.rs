@@ -161,10 +161,7 @@ mod tests {
         );
         assert!(request.command.args.iter().any(|arg| arg == "--download-asr-model"));
         assert_eq!(request.command.stdin_payload, None);
-        assert_eq!(
-            request.command.env_map().get("APP_MODEL_DIR"),
-            Some(&crate::path_to_env_string(paths.user_data_dir.join("models")))
-        );
+        request.command.assert_env_path("APP_MODEL_DIR", paths.user_data_dir.join("models"));
     }
 
     #[test]

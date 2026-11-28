@@ -82,6 +82,9 @@ test('output template follows pathlib as_posix semantics', () => {
     ['/', '/%(id)s.%(ext)s'],
     ['C:/', 'C:/%(id)s.%(ext)s'],
     ['C:\\Users\\locus\\outputs', 'C:/Users/locus/outputs/%(id)s.%(ext)s'],
+    ['\\\\?\\D:\\Locus 数据\\cache', '//?/D:/Locus 数据/cache/%(id)s.%(ext)s'],
+    ['\\\\server\\share\\cache', '//server/share/cache/%(id)s.%(ext)s'],
+    ['\\\\?\\UNC\\server\\share\\cache', '//?/UNC/server/share/cache/%(id)s.%(ext)s'],
     ['a b', 'a b/%(id)s.%(ext)s'],
   ];
   for (const [dir, expected] of cases) assert.equal(outputTemplate(dir), expected, dir);
