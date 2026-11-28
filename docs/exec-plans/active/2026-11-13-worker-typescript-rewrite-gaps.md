@@ -557,15 +557,14 @@ URL 分支只覆盖身份与清单，下载与文字稿由「URL 任务管线」
 
 ## URL 下载器与官方发行资产
 
-官方 [release files](https://github.com/yt-dlp/yt-dlp#release-files) 与
-`2026.10.26` 发行版的核对结果：
+安装脚本使用官方稳定版 `2026.11.23`。[官方发行清单](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23)
 
 - Windows x64 使用 `yt-dlp.exe`（Win10+ 独立可执行文件），官方 SHA-256
-  `f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d`。
+  `622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c`。
 - macOS 使用 `yt-dlp_macos`（10.15+ universal），官方 SHA-256
-  `0f922c15ccc0b83eefa1c8bc9104e434318c4bf16e408e1ee93b7745a6efe0aa`。官方没有分别提供
+  `57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb`。官方没有分别提供
   x64 与 arm64 文件，两个架构共用同一份 universal 文件。
-- 校验材料：`SHA2-256SUMS` / `SHA2-512SUMS` 覆盖 19 个发行文件，均带 `.sig` GPG 签名，
+- 官方发行版提供 `SHA2-256SUMS` 和 `SHA2-512SUMS`，两份清单的 GPG 签名与清单一同发布，
   公钥在官方仓库 `public.key`。随包资产按固定版本与固定哈希分发，禁止运行时 `-U` 自动更新。
 - 许可：yt-dlp 源码为 Unlicense；PyInstaller 打包的可执行文件含 GPLv3+ 代码，组合作品按
   GPLv3+ 分发；zipimport 版 `yt-dlp` 与源码 tarball 只含 Unlicense / ISC / MIT 代码。发行包须
@@ -576,9 +575,9 @@ URL 分支只覆盖身份与清单，下载与文字稿由「URL 任务管线」
   `scripts/tests/process-request-golden.py` 生成 35 个正反例的
   `tests/fixtures/process-request-golden.json`，`scripts/tests/process-request-contract.test.mjs`
   钉住字段集合、失败文案、裁剪规则与「管线接通前不注册 CLI 参数」。
-- 本机核验：Windows x64 文件实算 SHA-256 与官方一致，`--version` 输出 `2026.10.26`，并用它
-  下载一条 788493 字节的公开 mp4 成功；macOS universal 文件实算 SHA-256 与官方一致
-  （37466304 字节），在 Windows 环境不能启动，实际启动须在 Mac 环境完成。
+- 2026-11-28 在 Windows 核验两份文件。Windows x64 文件为 23627865 字节，macOS universal
+  文件为 37478576 字节。两份文件的 SHA-256 均与官方一致。Windows 开发版的下载器输出
+  `2026.11.23`，成功下载 MDN 的 MP4 示例。macOS 文件尚未在 Mac 上启动验证。
 
 ## URL 下载器内核（已落地，未接入任务管线）
 
@@ -853,13 +852,12 @@ downloadBilibiliVideo
   `--save-web-page-stdin`、`--download-asr-model`、存储校验探针与 BYOK 探针（`--probe-llm-stdin`）。
   启动环境注入 `DENO_DIR=<用户数据>/deno`、`DENO_NO_UPDATE_CHECK=1` 与 `APP_YTDLP_PATH`
   （随包资产存在时），不含任何 `PYTHON*`。
-- **随包下载器**：`scripts/build-installer.mjs` 按固定版本 `2026.10.26` 下载
-  `yt-dlp.exe`（Windows x64）或 `yt-dlp_macos`（macOS universal），校验固定 SHA-256 后落到
-  `resources/bin/`；`--skip-downloads` 也要求该资产已存在。镜像或离线环境可用 `--ytdlp-url`
-  或 `APP_YTDLP_URL` 替换来源，内容仍按固定 SHA-256 校验。Windows 实测真实 23575744 字节文件
-  通过校验并可直接 `--version`；宿主用同一路径注入 `APP_YTDLP_PATH`，在组装后的运行时上跑通
-  一条 B 站 `--request-stdin`（`status=completed`，视频 21498132 字节）。开发环境没有该资产时
-  不注入，保留外部 `APP_YTDLP_PATH`。
+- **随包下载器**　`scripts/build-installer.mjs` 将通过 SHA-256 校验的平台文件写入
+  `resources/bin/`。使用 `--skip-downloads` 时，脚本按同一哈希校验已有文件。`--ytdlp-url`
+  和 `APP_YTDLP_URL` 支持指定镜像或本地文件。版本与校验值见本文「URL 下载器与官方发行资产」。
+  宿主通过 `APP_YTDLP_PATH` 将文件路径传给 worker。2026-11-16 的 B 站验收使用
+  `2026.10.26`，`--request-stdin` 返回 `status=completed`，视频为 21498132 字节。
+  开发环境缺少随包文件时保留外部设置的 `APP_YTDLP_PATH`。
 - **Python 已从发行包移除**：`tauri.conf.json` 的 `bundle.resources` 只列 `worker-ts`、
   `bin`、`web` 与 `webview-host`；`build-installer.mjs` 删除 Python standalone 下载、
   `uv export`、`pip install`、`runtime-manifest.json`、site-packages 裁剪与

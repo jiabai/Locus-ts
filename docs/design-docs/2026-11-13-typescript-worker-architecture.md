@@ -107,7 +107,7 @@ flowchart TB
 | 资产 | 位置 | 作用 |
 |---|---|---|
 | Deno 运行时 | `resources/bin/deno[.exe]` | 直接执行 `.ts`，不做 `deno compile` |
-| yt-dlp | `resources/bin/yt-dlp.exe` 或 `yt-dlp_macos` | 固定版本 `2026.10.26`，安装时校验 SHA-256 |
+| yt-dlp | `resources/bin/yt-dlp.exe` 或 `yt-dlp_macos` | 固定版本 `2026.11.23`，构建安装包时校验 SHA-256 |
 | TS worker | `resources/worker-ts/{src,skills,deno.json,package.json,node_modules}` | `src/cli.ts` 是命令入口，`src/storage-validation-main.ts` 是存储校验入口 |
 
 - `runtime::worker_launch` 固定返回 `deno run --config <deno.json> --allow-read --allow-write

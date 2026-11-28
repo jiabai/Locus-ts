@@ -15,6 +15,7 @@ import {
   defaultYtdlpAssetUrl,
   parseArgs,
   requireBundledDeno,
+  requireBundledYtdlp,
   requiredDenoBinary,
   requiredYtdlpBinary,
   verifyFileSha256,
@@ -73,19 +74,19 @@ test("maps supported targets to the bundled yt-dlp asset and pins its digest", (
   assert.equal(requiredYtdlpBinary("windows-x64"), "yt-dlp.exe");
   assert.equal(requiredYtdlpBinary("macos-arm64"), "yt-dlp_macos");
   assert.throws(() => requiredYtdlpBinary("macos-x64"), /Unsupported target/);
-  assert.equal(ytdlpSha256("windows-x64"), "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d");
-  assert.equal(ytdlpSha256("macos-arm64"), "0f922c15ccc0b83eefa1c8bc9104e434318c4bf16e408e1ee93b7745a6efe0aa");
+  assert.equal(ytdlpSha256("windows-x64"), "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c");
+  assert.equal(ytdlpSha256("macos-arm64"), "57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb");
   assert.throws(() => ytdlpSha256("macos-x64"), /Unsupported target/);
 });
 
 test("builds official yt-dlp release asset URLs per target", () => {
   assert.equal(
     defaultYtdlpAssetUrl("windows-x64"),
-    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp.exe",
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe",
   );
   assert.equal(
     defaultYtdlpAssetUrl("macos-arm64"),
-    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp_macos",
+    "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos",
   );
 });
 
@@ -101,6 +102,7 @@ test("verifies a file digest before a bundled asset is accepted", async () => {
       () => verifyFileSha256(file, "0".repeat(64), "fixture"),
       /fixture SHA-256 mismatch/,
     );
+    assert.throws(() => requireBundledYtdlp(root, "windows-x64"), /yt-dlp \(windows-x64\) SHA-256 mismatch/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

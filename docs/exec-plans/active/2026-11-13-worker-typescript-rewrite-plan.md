@@ -17,6 +17,7 @@
 
 ## Progress
 
+- [x] 2026-11-28　桌面打包配置与 Python 参考环境的 yt-dlp 均已更新至 `2026.11.23`。Windows 开发版已使用新版完成公开 MP4 下载。
 - [x] 2026-11-28　抖音播放地址探测已能区分限流与作品不可用。TypeScript worker 和 Python 参考实现均已验证部分档位受限时仍能使用其他可用档位。
 - [x] 2026-11-28　修复小红书切换候选流后混入上一条视频字节的问题。TypeScript worker 与 Python 参考实现均已通过本机 HTTP 验证。
 - [x] 2026-11-28 Windows x64 安装包已包含 ONNX Runtime 所需的五个 Visual C++ DLL。构建时验证加载来源，解包后的 worker 已完成固定音频的离线转写。
@@ -215,6 +216,7 @@
 
 ## Decision Log
 
+- 2026-11-28　离线打包使用与下载打包相同的 SHA-256 校验，防止沿用缓存中的旧版 yt-dlp。
 - 2026-11-28　抖音播放地址按现有顺序探测各档清晰度。有效响应提供可下载的候选。所有档位探测结束后仍无候选时，只要收到过 HTTP 429，就将 `DOUYIN_RATE_LIMITED` 传给桌面端。
 - 2026-11-28　以笔记页中的一条候选流作为视频续传的范围。开始尝试每个候选时清除已有的 `.mp4.part`，该候选的主地址和备用地址共享随后写入的字节。视频总长度相同不足以判定两个候选的内容相同。
 - 2026-11-28　按 `dumpbin /DEPENDENTS` 检查 Windows x64 CPU binding 与 ONNX Runtime 1.29.0。两者共依赖 `msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`。安装包从 Visual Studio 的 x64 可再发行目录复制这些文件，构建时核对已加载模块的路径。
@@ -308,6 +310,7 @@
 
 ## Validation and Acceptance
 
+- yt-dlp `2026.11.23` 的 Windows 和 macOS 文件均通过官方 SHA-256 校验，离线打包拒绝了上一版 Windows 文件。Windows 开发版下载了 MDN 视频示例，ffprobe 读到 H.264 视频，时长 5.055 秒，文件大小 1128375 字节。复测原 YouTube 视频时，平台仍要求登录以确认访问者身份。macOS 文件尚未在 Mac 上运行。
 - 抖音本机 HTTP 验收覆盖全部档位返回 429、429 与 404 混合、全部返回 404，以及 429 后找到可下载视频的情况。Node 与随包 Deno 2.9.1 均通过，成功下载的文件与源内容逐字节一致。Python 另验证了可用档位出现在 429 之前的情况。411 项 worker 测试、58 项 Python 下载相关测试、90 项桌面错误提示相关测试及 TypeScript 类型检查均通过。抖音契约测试同时接受 LF 与 CRLF 换行，161 项 Node 脚本测试全部通过。
 - 小红书下载回归使用两条等长、内容不同的视频流。Deno 2.9.1 和 Node 均验证了两个主地址从头下载，第二候选的备用地址从第 6 个字节偏移续传，最终文件与第二候选逐字节一致。Python 的独立 HTTP 用例验证切换后生成的 4096 个字节全部来自第二候选。TypeScript 类型检查、407 项 worker 测试和 58 项 Python 相关测试通过。脚本测试通过 160/161 项，剩余一项为已有的抖音下载 CRLF 断言。
 - Windows x64 运行库检查使用 Deno 2.9.1 和 ONNX Runtime 1.29.0。组装后的 worker 为 47.5 MiB。构建检查执行 CPU 矩阵乘法，再向 Windows 查询七个模块的加载路径。移走包内的 `msvcp140_atomic_wait.dll` 后，构建检查按预期失败。15 项组装测试与 19 项 Python 脚本及协议测试通过。

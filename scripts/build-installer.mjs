@@ -16,10 +16,10 @@ import {
 
 const validTargets = new Set(["windows-x64", "macos-arm64"]);
 const defaultDenoVersion = "v2.9.1";
-const defaultYtdlpVersion = "2026.10.26";
+const defaultYtdlpVersion = "2026.11.23";
 const ytdlpSha256ByTarget = {
-  "windows-x64": "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d",
-  "macos-arm64": "0f922c15ccc0b83eefa1c8bc9104e434318c4bf16e408e1ee93b7745a6efe0aa",
+  "windows-x64": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
+  "macos-arm64": "57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb",
 };
 
 export function assertSupportedTarget(target) {
@@ -266,11 +266,13 @@ export function ytdlpSha256(target) {
   return digest;
 }
 
-function requireBundledYtdlp(root, target) {
+export function requireBundledYtdlp(root, target) {
   const binaryName = requiredYtdlpBinary(target);
-  if (!existsSync(join(root, binaryName))) {
+  const binary = join(root, binaryName);
+  if (!existsSync(binary)) {
     throw new Error(`Could not find the bundled yt-dlp asset under ${root}: ${binaryName}`);
   }
+  verifyFileSha256(binary, ytdlpSha256(target), `yt-dlp (${target})`);
 }
 
 export function verifyFileSha256(file, expected, label) {

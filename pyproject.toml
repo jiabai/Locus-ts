@@ -35,7 +35,7 @@ dependencies = [
     # from source and link Homebrew's OpenSSL (/usr/local/.../libssl.3.dylib).
     # Pin mac-x64 below 49 to use the self-contained universal2 wheel instead.
     "cryptography<49 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
-    "yt-dlp>=2026.6.9",
+    "yt-dlp>=2026.11.23",
     "agent-runtime",
     "jsonschema>=4.23.0",
     # agent-runtime 0.1.1 imports ``mcp.client.streamable_http.streamablehttp_client``
