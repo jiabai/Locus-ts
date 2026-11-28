@@ -1,8 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import type {
-  AsrModelDownloadWireStatus,
-  ProgressMessageDescriptor,
+import {
+  ONNX_ASR_MODEL,
+  type AsrModelDownloadWireStatus,
+  type ProgressMessageDescriptor,
+  type SelectableAsrModel,
 } from "./desktopWorkerProtocol";
 import { isLanguagePreference, type LanguagePreference } from "./i18n/locale";
 import type { AsrModelDownloadLocalPhase } from "./modelDownloadState";
@@ -26,15 +28,8 @@ export type { AsrModelDownloadResult, CancelProcessResult } from "./workerResult
 
 export type LlmConfig = {
   outputDir: string;
-  asrModel: string;
-  supportedAsrModels: string[];
+  asrModel: SelectableAsrModel;
   configPath: string;
-  asrModelMigrated: boolean;
-};
-
-export type LlmConfigDraft = {
-  outputDir: string;
-  asrModel: string;
 };
 
 export type LlmSource = "managed" | "byok";
@@ -97,19 +92,19 @@ type LlmProbeResponseWire = {
 export type AsrModelStatusResponseView = {
   userDataDir: string;
   defaultOutputDir: string;
-  asrModel: string;
+  asrModel: SelectableAsrModel;
   asrModelDir: string;
   asrModelAvailable: boolean;
-  asrModelSource: string;
+  asrModelSource: "modelscope";
 };
 
 export type AsrModelStatusResponse = {
   user_data_dir: string;
   default_output_dir: string;
-  asr_model: string;
+  asr_model: SelectableAsrModel;
   asr_model_dir: string;
   asr_model_available: boolean;
-  asr_model_source: string;
+  asr_model_source: "modelscope";
 };
 
 export type CancelAsrModelDownloadResult = CancelProcessResult;
@@ -124,10 +119,8 @@ export type AsrModelDownloadProgress = {
 
 export type LlmConfigResponse = {
   output_dir: string;
-  asr_model: string;
-  supported_asr_models: string[];
+  asr_model: SelectableAsrModel;
   config_path: string;
-  asr_model_migrated: boolean;
 };
 
 export type AudioReviewCacheUsage = {
@@ -205,21 +198,6 @@ export async function getLlmConfig(
 ): Promise<LlmConfig> {
   return mapLlmConfigResponse(
     parseLlmConfigResponse(await runner("get_llm_config", {})),
-  );
-}
-
-export async function saveLlmConfig(
-  draft: LlmConfigDraft,
-  runner: SettingsCommandRunner = defaultSettingsRunner,
-): Promise<LlmConfig> {
-  return mapLlmConfigResponse(
-    parseLlmConfigResponse(
-      await runner("save_llm_config", {
-        config: {
-          asr_model: draft.asrModel,
-        },
-      }),
-    ),
   );
 }
 
@@ -304,14 +282,6 @@ export async function testLlmConnection(
   );
 }
 
-export async function dismissAsrModelMigration(
-  runner: SettingsCommandRunner = defaultSettingsRunner,
-): Promise<LlmConfig> {
-  return mapLlmConfigResponse(
-    parseLlmConfigResponse(await runner("dismiss_asr_model_migration", {})),
-  );
-}
-
 export async function getAudioReviewCacheUsage(
   runner: SettingsCommandRunner = defaultSettingsRunner,
 ): Promise<AudioReviewCacheUsage> {
@@ -333,30 +303,20 @@ export async function clearAudioReviewCache(
 }
 
 export async function getAsrModelStatus(
-  asrModelOrRunner: string | SettingsCommandRunner = "iic/SenseVoiceSmall-onnx",
   runner: SettingsCommandRunner = defaultSettingsRunner,
 ): Promise<AsrModelStatusResponseView> {
-  const asrModel =
-    typeof asrModelOrRunner === "string" ? asrModelOrRunner : "iic/SenseVoiceSmall-onnx";
-  const resolvedRunner =
-    typeof asrModelOrRunner === "function" ? asrModelOrRunner : runner;
   return mapAsrModelStatusResponse(
     parseAsrModelStatusResponse(
-      await resolvedRunner("get_asr_model_status", { asrModel }),
+      await runner("get_asr_model_status", { asrModel: ONNX_ASR_MODEL }),
     ),
   );
 }
 
 export async function downloadAsrModel(
-  asrModelOrRunner: string | SettingsCommandRunner = "iic/SenseVoiceSmall-onnx",
   runner: SettingsCommandRunner = defaultSettingsRunner,
 ): Promise<AsrModelDownloadResult> {
-  const asrModel =
-    typeof asrModelOrRunner === "string" ? asrModelOrRunner : "iic/SenseVoiceSmall-onnx";
-  const resolvedRunner =
-    typeof asrModelOrRunner === "function" ? asrModelOrRunner : runner;
   const result = parseAsrModelDownloadResult(
-    await resolvedRunner("download_asr_model", { asrModel }),
+    await runner("download_asr_model", { asrModel: ONNX_ASR_MODEL }),
   );
   if (!result) {
     throw new Error("INVALID_ASR_MODEL_DOWNLOAD_RESPONSE");
@@ -378,9 +338,7 @@ function mapLlmConfigResponse(response: LlmConfigResponse): LlmConfig {
   return {
     outputDir: response.output_dir,
     asrModel: response.asr_model,
-    supportedAsrModels: response.supported_asr_models,
     configPath: response.config_path,
-    asrModelMigrated: response.asr_model_migrated,
   };
 }
 
@@ -390,32 +348,22 @@ function parseLlmConfigResponse(value: unknown): LlmConfigResponse {
     [
       "output_dir",
       "asr_model",
-      "supported_asr_models",
       "config_path",
-      "asr_model_migrated",
     ],
     [],
     SETTINGS_IPC_RESPONSE_INVALID,
   );
-  const supportedAsrModels = readIpcDataArray(
-    response.supported_asr_models,
-    SETTINGS_IPC_RESPONSE_INVALID,
-  );
   if (
     typeof response.output_dir !== "string" ||
-    typeof response.asr_model !== "string" ||
-    !supportedAsrModels.every((model) => typeof model === "string") ||
-    typeof response.config_path !== "string" ||
-    typeof response.asr_model_migrated !== "boolean"
+    response.asr_model !== ONNX_ASR_MODEL ||
+    typeof response.config_path !== "string"
   ) {
     throwInvalidSettingsResponse();
   }
   return {
     output_dir: response.output_dir,
     asr_model: response.asr_model,
-    supported_asr_models: supportedAsrModels,
     config_path: response.config_path,
-    asr_model_migrated: response.asr_model_migrated,
   };
 }
 
@@ -438,10 +386,10 @@ function parseAsrModelStatusResponse(
   if (
     typeof response.user_data_dir !== "string" ||
     typeof response.default_output_dir !== "string" ||
-    typeof response.asr_model !== "string" ||
+    response.asr_model !== ONNX_ASR_MODEL ||
     typeof response.asr_model_dir !== "string" ||
     typeof response.asr_model_available !== "boolean" ||
-    typeof response.asr_model_source !== "string"
+    response.asr_model_source !== "modelscope"
   ) {
     throwInvalidSettingsResponse();
   }

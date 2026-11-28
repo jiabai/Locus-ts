@@ -1,5 +1,5 @@
 {
-  "contractVersion": 12,
+  "contractVersion": 13,
   "events": {
     "workerProgress": "worker-progress",
     "workerProgressPrefix": "APP_PROGRESS ",
@@ -207,7 +207,6 @@
           "type": "string",
           "enum": [
             "iic/SenseVoiceSmall",
-            "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch",
             "iic/SenseVoiceSmall-onnx",
             "iic/speech_fsmn_vad_zh-cn-16k-common-onnx"
           ]
@@ -1557,7 +1556,6 @@
               "model": {
                 "type": "string",
                 "enum": [
-                  "iic/SenseVoiceSmall",
                   "iic/SenseVoiceSmall-onnx"
                 ]
               }
@@ -1615,7 +1613,6 @@
         "asrModel": {
           "type": "string",
           "enum": [
-            "iic/SenseVoiceSmall",
             "iic/SenseVoiceSmall-onnx"
           ]
         }
@@ -1640,7 +1637,6 @@
         "asr_model": {
           "type": "string",
           "enum": [
-            "iic/SenseVoiceSmall",
             "iic/SenseVoiceSmall-onnx"
           ]
         }
@@ -1747,7 +1743,6 @@
         "asrModel": {
           "type": "string",
           "enum": [
-            "iic/SenseVoiceSmall",
             "iic/SenseVoiceSmall-onnx"
           ]
         }
@@ -1807,7 +1802,6 @@
         "asr_model": {
           "type": "string",
           "enum": [
-            "iic/SenseVoiceSmall",
             "iic/SenseVoiceSmall-onnx"
           ]
         }

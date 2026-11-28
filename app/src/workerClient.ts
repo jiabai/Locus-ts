@@ -3,10 +3,12 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Event } from "@tauri-apps/api/event";
 import {
+  ONNX_ASR_MODEL,
   WORKER_PROGRESS_EVENT,
   parseRetryInsightsInput,
   parseWorkerProgressEvent,
   type RetryInsightsInput,
+  type SelectableAsrModel,
   type RetryInsightsWireRequest,
   type WorkerProgressEvent,
   type WorkflowStage,
@@ -43,7 +45,7 @@ export type RetryInsightTarget = "summary" | "insights" | "dissection" | "draft"
 
 export type ProcessVideoIpcRequest = {
   url: string;
-  asrModel: "iic/SenseVoiceSmall" | "iic/SenseVoiceSmall-onnx";
+  asrModel: SelectableAsrModel;
 };
 
 export type RetryInsightsRequest = RetryInsightsWireRequest;
@@ -54,53 +56,20 @@ const defaultProgressDiagnosticRecorder: ProgressDiagnosticRecorder = (safeCode)
   console.warn(`Dropped invalid worker progress event: ${safeCode}`);
 };
 
-export function processVideo(
-  url: string,
-  runner?: WorkerCommandRunner,
-  onProgress?: WorkerProgressHandler,
-  progressListener?: WorkerProgressListener,
-  recordInvalidProgress?: ProgressDiagnosticRecorder,
-): Promise<WorkerResult>;
-export function processVideo(
-  url: string,
-  asrModel: ProcessVideoIpcRequest["asrModel"],
-  runner?: WorkerCommandRunner,
-  onProgress?: WorkerProgressHandler,
-  progressListener?: WorkerProgressListener,
-  recordInvalidProgress?: ProgressDiagnosticRecorder,
-): Promise<WorkerResult>;
 export async function processVideo(
   url: string,
-  asrModelOrRunner:
-    | ProcessVideoIpcRequest["asrModel"]
-    | WorkerCommandRunner = "iic/SenseVoiceSmall-onnx",
-  runnerOrOnProgress?: WorkerCommandRunner | WorkerProgressHandler,
-  onProgressOrListener?: WorkerProgressHandler | WorkerProgressListener,
-  progressListenerOrRecorder?: WorkerProgressListener | ProgressDiagnosticRecorder,
-  recordInvalidProgress?: ProgressDiagnosticRecorder,
+  runner: WorkerCommandRunner = defaultWorkerRunner,
+  onProgress?: WorkerProgressHandler,
+  progressListener: WorkerProgressListener = listen,
+  recordInvalidProgress: ProgressDiagnosticRecorder = defaultProgressDiagnosticRecorder,
 ): Promise<WorkerResult> {
-  const legacyInvocation = typeof asrModelOrRunner === "function";
-  const asrModel = legacyInvocation ? "iic/SenseVoiceSmall-onnx" : asrModelOrRunner;
-  const resolvedRunner = legacyInvocation
-    ? asrModelOrRunner
-    : (runnerOrOnProgress as WorkerCommandRunner | undefined) ?? defaultWorkerRunner;
-  const resolvedOnProgress = legacyInvocation
-    ? (runnerOrOnProgress as WorkerProgressHandler | undefined)
-    : (onProgressOrListener as WorkerProgressHandler | undefined);
-  const resolvedProgressListener = legacyInvocation
-    ? (onProgressOrListener as WorkerProgressListener | undefined) ?? listen
-    : (progressListenerOrRecorder as WorkerProgressListener | undefined) ?? listen;
-  const resolvedDiagnosticRecorder = legacyInvocation
-    ? (progressListenerOrRecorder as ProgressDiagnosticRecorder | undefined) ??
-      defaultProgressDiagnosticRecorder
-    : recordInvalidProgress ?? defaultProgressDiagnosticRecorder;
   return runTaskCommand(
     "process_video",
-    { url, asrModel } satisfies ProcessVideoIpcRequest,
-    resolvedRunner,
-    resolvedOnProgress,
-    resolvedProgressListener,
-    resolvedDiagnosticRecorder,
+    { url, asrModel: ONNX_ASR_MODEL } satisfies ProcessVideoIpcRequest,
+    runner,
+    onProgress,
+    progressListener,
+    recordInvalidProgress,
   );
 }
 

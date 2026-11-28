@@ -192,7 +192,10 @@ def _download_first_available_stream(
     progress_callback: object | None = None,
 ) -> Path:
     last_error: Exception | None = None
+    part_path = output_path.with_name(f"{output_path.name}.part")
     for index, candidate in enumerate(candidates):
+        # 一个候选的主地址和备用地址共享部分文件；不同候选可能使用不同编码。
+        part_path.unlink(missing_ok=True)
         for stream_url in _stream_urls(candidate):
             try:
                 _download_stream_to_path(stream_url, output_path, http_client)

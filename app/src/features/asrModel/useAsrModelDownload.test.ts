@@ -340,7 +340,7 @@ describe("useAsrModelDownload cancellation", () => {
     await expect(download).resolves.toBe(true);
     hook = render();
 
-    expect(getAsrModelStatusMock).toHaveBeenCalledWith("iic/SenseVoiceSmall-onnx");
+    expect(getAsrModelStatusMock).toHaveBeenCalledOnce();
     expect(hook.modelDownloadProgress).toEqual({
       phase: "completed",
       wireStatus: "completed",
@@ -438,7 +438,7 @@ describe("useAsrModelDownload cancellation", () => {
         status: "downloading",
         progress: 64,
         message_code: "model.file.downloading",
-        current_file: "model.pt",
+        current_file: "model_quant.onnx",
       },
     });
     hook = render();
@@ -542,7 +542,7 @@ describe("useAsrModelDownload cancellation", () => {
         status: "downloading",
         progress: 64,
         message_code: "model.file.downloading",
-        current_file: "model.pt",
+        current_file: "model_quant.onnx",
       },
     });
     requireResolver(resolveCancellation)({
@@ -560,7 +560,7 @@ describe("useAsrModelDownload cancellation", () => {
         args: {},
       },
       progress: 64,
-      currentFile: "model.pt",
+      currentFile: "model_quant.onnx",
     });
     expect(hook.modelDownloadNotice).toEqual({
       messageCode: "asrModel.notice.cancelFailed",
@@ -589,7 +589,7 @@ describe("useAsrModelDownload cancellation", () => {
         status: "downloading",
         progress: 42,
         message_code: "model.file.downloading",
-        current_file: "model.pt",
+        current_file: "model_quant.onnx",
       },
     });
     hook = render();
@@ -598,7 +598,7 @@ describe("useAsrModelDownload cancellation", () => {
       wireStatus: "downloading",
       progress: 42,
       message: { messageCode: "model.file.downloading", args: {} },
-      currentFile: "model.pt",
+      currentFile: "model_quant.onnx",
     });
     const validState = hook.modelDownloadProgress;
     const timeCallsAfterValidEvent = now.mock.calls.length;
@@ -608,7 +608,7 @@ describe("useAsrModelDownload cancellation", () => {
         status: "downloading",
         progress: 99,
         message_code: "model.file.downloading",
-        current_file: "../private/model.pt",
+        current_file: "../private/model_quant.onnx",
         message: "raw https://secret.example/private",
       },
     });
@@ -643,7 +643,7 @@ describe("useAsrModelDownload cancellation", () => {
     warning.mockRestore();
   });
 
-  test("checks the selected model only when a task asks to ensure readiness", async () => {
+  test("checks model readiness when a task starts", async () => {
     vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
     getLlmConfigMock.mockResolvedValue({ asrModel: "iic/SenseVoiceSmall-onnx" });
     getAsrModelStatusMock.mockResolvedValue({
@@ -657,32 +657,45 @@ describe("useAsrModelDownload cancellation", () => {
     let hook = render();
     expect(getAsrModelStatusMock).not.toHaveBeenCalled();
 
-    await expect(hook.ensureAsrModelReady()).resolves.toBe("iic/SenseVoiceSmall-onnx");
+    await expect(hook.ensureAsrModelReady()).resolves.toBe(true);
     hook = render();
 
-    expect(getAsrModelStatusMock).toHaveBeenCalledWith("iic/SenseVoiceSmall-onnx");
+    expect(getAsrModelStatusMock).toHaveBeenCalledOnce();
     expect(downloadAsrModelMock).not.toHaveBeenCalled();
     expect(hook.asrModelStatus).toMatchObject({
-      model: "iic/SenseVoiceSmall-onnx",
       available: true,
     });
+    vi.unstubAllGlobals();
+  });
+
+  test("shows the configuration error before checking or downloading an unsupported model", async () => {
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    getLlmConfigMock.mockRejectedValueOnce("ASR_MODEL_UNSUPPORTED");
+    const render = await createModelDownloadHook();
+
+    await expect(render().ensureAsrModelReady()).resolves.toBe(false);
+    const hook = render();
+    expect(hook.modelGuideOpen).toBe(true);
+    expect(hook.modelDownloadNotice).toEqual({ messageCode: "errors.asr.modelUnsupported" });
+    expect(getAsrModelStatusMock).not.toHaveBeenCalled();
+    expect(downloadAsrModelMock).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 
   test("closes the guide after task-triggered model preparation succeeds", async () => {
     vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
     listenMock.mockResolvedValue(() => undefined);
-    getLlmConfigMock.mockResolvedValue({ asrModel: "iic/SenseVoiceSmall" });
+    getLlmConfigMock.mockResolvedValue({ asrModel: "iic/SenseVoiceSmall-onnx" });
     getAsrModelStatusMock
       .mockResolvedValueOnce({
-        asrModel: "iic/SenseVoiceSmall",
-        asrModelDir: "safe-model-dir",
+        asrModel: "iic/SenseVoiceSmall-onnx",
+        asrModelDir: "safe-model-dir/onnx",
         asrModelAvailable: false,
         asrModelSource: "modelscope",
       })
       .mockResolvedValueOnce({
-        asrModel: "iic/SenseVoiceSmall",
-        asrModelDir: "safe-model-dir",
+        asrModel: "iic/SenseVoiceSmall-onnx",
+        asrModelDir: "safe-model-dir/onnx",
         asrModelAvailable: true,
         asrModelSource: "modelscope",
       });
@@ -690,7 +703,7 @@ describe("useAsrModelDownload cancellation", () => {
     const render = await createModelDownloadHook();
 
     let hook = render();
-    await expect(hook.ensureAsrModelReady()).resolves.toBe("iic/SenseVoiceSmall");
+    await expect(hook.ensureAsrModelReady()).resolves.toBe(true);
     hook = render();
 
     expect(hook.modelGuideOpen).toBe(false);

@@ -23,15 +23,12 @@ import type { SettingsCategory, SettingsController } from "./useSettingsControll
 import { LanguagePreferenceField } from "./LanguagePreferenceField";
 import { LlmProviderSheet } from "./LlmProviderSheet";
 import { AnimatedSheet } from "../modal/AnimatedSheet";
-import { asrModelLabel } from "../asrModel/asrModelLabels";
 import { StatusLine } from "../common/StatusLine";
 import { DataStorageSetting } from "../dataStorage/DataStorageSetting";
 
 type SettingsSheetProps = {
   controller: SettingsController;
   asrModelStatus: AsrModelStatus;
-  modelDownloadActive: boolean;
-  onAsrModelSelection?: (model: string) => void;
   onOpenProfileEditorFromSettings: () => void | Promise<void>;
   locale: SupportedLocale;
 };
@@ -111,12 +108,11 @@ function settingsGenerationPreferenceLines(
 export function SettingsSheet({
   controller,
   asrModelStatus,
-  modelDownloadActive,
-  onAsrModelSelection,
   onOpenProfileEditorFromSettings,
   locale,
 }: SettingsSheetProps) {
   const { t: tSettings } = useTranslation("settings");
+  const { t: tAsrModel } = useTranslation("asrModel");
   const { t: tCommon } = useTranslation("common");
   const preferenceCopy = getPreferenceCopy(locale).settings;
   const localizedSettingsNavItems: Array<{ id: SettingsCategory; label: string; description: string }> = [
@@ -149,10 +145,7 @@ export function SettingsSheet({
   const {
     settingsOpen,
     settingsCategory,
-    settingsDraft,
-    settingsSupportedAsrModels,
     settingsConfigPath,
-    settingsAsrModelMigrated,
     audioReviewCacheUsage,
     settingsInsightPreferences,
     settingsNotice,
@@ -162,10 +155,7 @@ export function SettingsSheet({
     settingsLoading,
     settingsSaving,
     closeSettings,
-    submitSettings,
-    dismissAsrModelMigrationNotice,
     setSettingsCategory,
-    updateSettingsDraft,
     clearAudioReviewCacheFromSettings,
     clearProfileFromSettings,
     locateSettingsConfigFile,
@@ -194,39 +184,10 @@ export function SettingsSheet({
             <h3>{tSettings("basic.heading")}</h3>
             <p>{tSettings("basic.description")}</p>
           </div>
-          {settingsAsrModelMigrated ? (
-            <div className="model-migration-notice" role="status">
-              <div className="model-migration-notice-body">
-                <strong>{tSettings("basic.migrationNotice.title")}</strong>
-                <p>{tSettings("basic.migrationNotice.body")}</p>
-              </div>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => void dismissAsrModelMigrationNotice()}
-              >
-                {tSettings("basic.migrationNotice.dismiss")}
-              </button>
-            </div>
-          ) : null}
-          <label className="field-row">
+          <div className="field-row">
             <span>{tSettings("basic.asrModel")}</span>
-            <select
-              value={settingsDraft.asrModel}
-              onChange={(event) => {
-                const model = event.currentTarget.value;
-                updateSettingsDraft("asrModel", model);
-                onAsrModelSelection?.(model);
-              }}
-              disabled={settingsLoading || settingsSaving || modelDownloadActive}
-            >
-              {settingsSupportedAsrModels.map((model) => (
-                <option value={model} key={model}>
-                  {asrModelLabel(model)}
-                </option>
-              ))}
-            </select>
-          </label>
+            <strong>{tAsrModel("modelDisplayName")}</strong>
+          </div>
           <div className="model-settings-row">
             <div>
               <span className={`model-status-badge ${asrModelStatus.available ? "ready" : "missing"}`}>
@@ -538,7 +499,7 @@ export function SettingsSheet({
             <X size={18} />
           </button>
         </header>
-        <form id="settings-form" className="settings-form" onSubmit={submitSettings}>
+        <div className="settings-form">
           <div className="settings-layout" data-active-settings-category={settingsCategory}>
             <nav className="settings-nav" aria-label={tSettings("navigation.ariaLabel")}>
               {localizedSettingsNavItems.map((item) => (
@@ -569,20 +530,10 @@ export function SettingsSheet({
               ) : null}
             </div>
           </div>
-        </form>
+        </div>
         <div className="settings-actions sheet-footer">
           <button type="button" className="secondary-button" onClick={closeSettings}>
             <span>{tSettings("footer.close")}</span>
-          </button>
-          <button
-            className="primary-button"
-            type="submit"
-            form="settings-form"
-            disabled={settingsLoading || settingsSaving}
-          >
-            <span>
-              {settingsSaving ? tSettings("footer.saving") : tSettings("footer.save")}
-            </span>
           </button>
         </div>
     </AnimatedSheet>

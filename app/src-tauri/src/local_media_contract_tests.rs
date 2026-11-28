@@ -114,6 +114,7 @@ fn local_media_ipc_parser_rejects_missing_unknown_wrong_type_and_path_echoes() {
         json!({"selectionToken": 42}),
         json!({"selectionToken": "not-a-uuid"}),
         json!({"selectionToken": SELECTION_TOKEN, "extra": true}),
+        json!({"selectionToken": SELECTION_TOKEN, "asrModel": "iic/SenseVoiceSmall"}),
         json!({
             "selectionToken": SELECTION_TOKEN,
             "sourcePath": r"C:\Users\review-secret\recording.mp3",
@@ -134,7 +135,7 @@ fn local_media_worker_request_serializes_the_exact_closed_stdin_shape() {
         LocalMediaKind::Video,
         "访谈.wmv",
         "wmv",
-        "iic/SenseVoiceSmall",
+        "iic/SenseVoiceSmall-onnx",
     )
     .expect("valid local-media worker request");
 
@@ -146,7 +147,7 @@ fn local_media_worker_request_serializes_the_exact_closed_stdin_shape() {
             "media_kind": "video",
             "safe_display_name": "访谈.wmv",
             "source_extension": "wmv",
-            "asr_model": "iic/SenseVoiceSmall",
+            "asr_model": "iic/SenseVoiceSmall-onnx",
         })
     );
 }
@@ -161,27 +162,34 @@ fn local_media_worker_request_rejects_wrong_kind_and_malformed_values_without_ec
             LocalMediaKind::Audio,
             "访谈.wmv",
             "wmv",
-            "iic/SenseVoiceSmall",
+            "iic/SenseVoiceSmall-onnx",
         ),
         serialize_process_local_media_worker_request(
             &sensitive_path,
             LocalMediaKind::Video,
             r"C:\Users\review-secret\访谈.wmv",
             "wmv",
-            "iic/SenseVoiceSmall",
+            "iic/SenseVoiceSmall-onnx",
         ),
         serialize_process_local_media_worker_request(
             &relative_path,
             LocalMediaKind::Video,
             "访谈.wmv",
             "wmv",
-            "iic/SenseVoiceSmall",
+            "iic/SenseVoiceSmall-onnx",
         ),
         serialize_process_local_media_worker_request(
             &sensitive_path,
             LocalMediaKind::Video,
             "访谈.wmv",
             "mp4",
+            "iic/SenseVoiceSmall-onnx",
+        ),
+        serialize_process_local_media_worker_request(
+            &sensitive_path,
+            LocalMediaKind::Video,
+            "访谈.wmv",
+            "wmv",
             "iic/SenseVoiceSmall",
         ),
         serialize_process_local_media_worker_request(

@@ -2370,7 +2370,7 @@ stateDiagram-v2
 | `server.ts` / `runtimeConfig.ts` / `bootstrap.ts` | 历史 710 行热点已收口为 140 行稳定 HTTP composition root；配置、observability/proxy/readiness 与 signal lifecycle 各有窄 owner，七个私有 registrar 拥有 capability adapter | 后续 route 变化应进入对应 registrar；process/config 变化进入既有 owner。保持 root-only Fastify/service/parser composition、admin cookie/CSRF、billing raw-body 和 Store/Prisma transaction 门禁；不要机械增加 facade 或 plugin 层级 |
 | `auth.ts` / `adminAuth.ts` / `prismaStore.ts` | **认证/额度并发窗口已解决**：service 只调用 purpose-specific semantic Store operations；OTP attempt/consume/artifact、ticket/session 和 quota/event 分别在一个事务内提交，dispatch limit 持久化，冲突仅做有界本地重试 | 生产配置、可信代理、日志、health、shutdown、preflight/restore 和 Server CI 定义也已本地实现；仍需 hosted Linux signal/CI、获批 SMTP/staging/异地 restore 与 combined release evidence，不得把未运行证据写成通过 |
 | `store.ts` / `prismaStore.ts` | 历史 1,054 / 1,117 行热点已收口为 2 / 269 行稳定 roots；contracts/Memory root 为 305/346 行，两棵私有 owner 树最大文件 399/391 行，完整证据见上方“已解决审计项” | 后续修改应进入对应 auth/billing/entitlements/LLM config owner，并保持一个 Store 实例、完整语义事务、Memory/Prisma parity、独立客户端并发门禁、consumer capability 和 protected schema/migration 门禁；不要新增 public repository、Unit of Work 或 generic transaction callback |
-| Settings `LlmConfig` 命名 | TS/Rust 的 `LlmConfig`、`get_llm_config`、`save_llm_config` 当前只承载 output directory 与 ASR model，本地 LLM credentials 已被移除 | 是否应做兼容 command 迁移并改名为 desktop/runtime settings，以降低错误心智模型？ |
+| Settings `LlmConfig` 命名 | `get_llm_config` 返回本地配置路径、输出目录与 ASR 模型 | 名称仍含 LLM，本机自定义 LLM 配置由模型服务设置管理 |
 | 跨语言 DTO | TS/Rust/Python 仍手写镜像；全局 contract v9 已约束 process-video v3、local-media v4、progress/AI request 的核心字段，但 result、manifest 与部分 view DTO 仍由语言本地测试对齐 | 哪些 schema 值得 codegen；哪些应保持语言本地并通过 fixture/contract test 对齐？ |
 
 ## 源码索引

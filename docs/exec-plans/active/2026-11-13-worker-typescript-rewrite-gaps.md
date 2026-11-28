@@ -7,7 +7,7 @@
 TypeScript worker 使用 `onnxruntime-node` 直接加载生产 `iic/SenseVoiceSmall-onnx` 资产，沿用用户数据根
 `<根>/models/onnx/` 的缓存与 `iic/SenseVoiceSmall-onnx` 模型标识。模型权重、FSMN VAD 文件、
 前端参数、CTC 解码与文本清理规则均由 TypeScript 侧实现，识别行为与现有 Python 生产路径保持一致。
-升级后现有 ONNX 缓存直接可读取，用户无需重新下载模型，模型标识与任务契约保持不变。
+`models/onnx/` 缓存通过清单和 SHA-256 校验后即可用于离线转写。
 
 生产 `model_quant.onnx` 的图输入为 `speech` [B,T,560]、`speech_lengths`、`language`、`textnorm`，
 输出为 `ctc_logits` [B,T,25055]、`encoder_out_lens`；生产 FSMN VAD 图为有状态推理，输入
@@ -270,8 +270,6 @@ ffprobe 探测、`ffmpeg -vn -ac 1 -ar 16000 -c:a pcm_s16le` 归一化、本地�
   业务失败写在结果行里且退出码 0；随包下载器经 `APP_YTDLP_PATH` 注入，缺失即固定
   `VIDEO_DOWNLOAD_FAILED`。三平台 fallback 均已接通（见「抖音传输层」「B 站传输层」
   「小红书传输层」），小红书字幕探测也在 yt-dlp 成功路径上默认启用；反爬行为仍待真实公网回归。
-- **不迁移**：`--download-runtime-component` 服务旧 PyTorch 运行时组件，新版本只提供 ONNX
-  且不携带 Python，按产品规格不再提供该模式；用户数据目录里已下载的旧组件继续保留。
 - **未迁移**：结构化诊断事件（`APP_DIAGNOSTIC`）的分类规则；崩溃目前以明文堆栈写 stderr。
 - **仍缺的证据**：Python 的 `load_project_env` 会从项目根读 `.env`，TypeScript 入口只读进程环境
   （Rust 宿主是直接注入环境变量的，尚未验证其它启动方式）；`storage_validation` 探针已落地
@@ -498,33 +496,9 @@ URL 分支只覆盖身份与清单，下载与文字稿由「URL 任务管线」
 
 ## 存储校验探针（已落地）
 
-`worker-ts/src/storage-validation.ts` + `storage-validation-main.ts`，复现
-`worker_core/storage_validation.py` + `runtime_component.py`：
+`worker-ts/src/storage-validation-main.ts` 是 Rust 移动数据目录时调用的独立入口。它按 `APP_MODEL_DIR` 定位模型目录，用 `asr/model-cache.ts` 校验 ONNX 就绪标记与所需文件的 SHA-256。
 
-- **入口形状**：独立脚本（`node --experimental-strip-types storage-validation-main.ts
-  [--import-component]`），不是 `cli.ts` 的线协议模式——与 Python 的
-  `python -m worker_core.storage_validation` 一样，输出一行紧凑 JSON
-  （`schema_version`/`ready_models`/`component_state`/`component_fingerprint`/
-  `component_imported`），成功退出 0；失败写 stderr、退出 1 且 stdout 为空；
-  未知参数退出 2。Rust 按 `StorageValidationTerminalResult` 解析这份形状。
-- **组件状态矩阵**：包内 `runtime-manifest.json`（`APP_BUNDLED_RUNTIME_MANIFEST` 覆盖 →
-  `APP_RESOURCE_DIR` 的 `python/` 子目录优先 → 项目根）缺失即 `ungated`；组件目录
-  （`APP_PYTORCH_RUNTIME_DIR`）不存在或 manifest 损坏 → `missing`；指纹与包内不一致 →
-  `stale`；一致 → `ready`。
-- **就绪模型**：ONNX 缓存（`<模型根>/onnx` 的固定哈希 + 标记）复用 `asr/model-cache.ts`；
-  PyTorch 缓存按 Python 规则复刻（`MODEL_VERSION.txt` 含两个模型标识 + `iic/<id>/model.pt`
-  以 torch zip 魔数开头，`models/` 子层也接受），全程只读、绝不规范化坏标记。
-  `APP_MODEL_DIR` 缺失按 Python 的 KeyError 失败退出。
-- **与 Python 的刻意差异**：按计划第 6 条，TypeScript worker 不导入 PyTorch——
-  `--import-component` 一律按失败路径收敛（`Storage component is unavailable`，
-  非零退出、无 stdout）。宿主 `capture_for_sources` 捕获该失败后把组件记为
-  `unavailable`，后续 verify 不再要求导入，迁移语义自洽。
-- **测试与守卫**：`worker-ts/tests/storage-validation.test.mjs`（状态矩阵、查找顺序、
-  指纹容错、就绪模型、真实 CLI 的退出码与 JSON 形状）；跨语言守卫
-  `scripts/tests/storage-validation-contract.test.mjs`（键集合、状态闭集、环境变量、
-  模型标识、失败文案两侧互钉）；双向真实冒烟
-  `work/interop/storage-validation-cli-smoke.mjs`（五种夹具下 Python 与 TypeScript
-  探针的 stdout 逐字节一致，`--import-component` 两侧同败）。
+成功时输出一行 JSON，包含 `schema_version: 2` 和 `ready_models`。就绪模型列表为空或仅含 `iic/SenseVoiceSmall-onnx`。宿主比较移动前后的结果，并另行验证任务、合集和网页笔记。
 
 ## 网页任务（契约、保存与重算分支已落地）
 
@@ -858,8 +832,9 @@ downloadBilibiliVideo
 - **裁剪**：`node_modules` 按声明裁剪——`package.json` 的 `devDependencies` 与 `@types` 整体
   不进包（`typescript` 单独 23 MB）；`onnxruntime-node/bin/napi-v6` 只留目标平台目录，
   Windows 再删 `DirectML.dll`、`dxcompiler.dll`、`dxil.dll`（CPU 会话不需要）。
-  组装后实测 **46.8 MB**（未裁剪 336 MB），组装+启动冒烟 11 秒。
+  Windows 构建从 Visual Studio 工具集复制 CPU 所需的五个 x64 CRT DLL，放在 binding 旁。
 - **构建期冒烟**：组装完立刻用随包 Deno 跑 `--resolve-source-stdin`，与协议结果逐字比较。
+  Windows 还会执行一次 ONNX CPU 推理，并逐个核对 binding、ONNX 和五个 CRT DLL 的实际加载路径。
   这一步覆盖 `cli.ts → worker-service → 平台解析` 整条模块图，把「Deno 能启动、`node_modules`
   能解析、结果行一致」变成构建失败而不是用户机上的失败。同一份组装产物在 Windows x64 上用
   与宿主完全相同的命令行跑通了两条真实链路：本地媒体（`ffmpeg` 归一化 + 真实 ONNX 推理，以
@@ -887,7 +862,7 @@ downloadBilibiliVideo
   不注入，保留外部 `APP_YTDLP_PATH`。
 - **Python 已从发行包移除**：`tauri.conf.json` 的 `bundle.resources` 只列 `worker-ts`、
   `bin`、`web` 与 `webview-host`；`build-installer.mjs` 删除 Python standalone 下载、
-  `uv export`、`pip install`、VC++ 运行时 DLL、`runtime-manifest.json`、site-packages 裁剪与
+  `uv export`、`pip install`、`runtime-manifest.json`、site-packages 裁剪与
   macOS 自包含校验，`resources/python`、`resources/worker`、`pyproject.toml` 与 `.env.template`
   的占位文件一并删除。发布任务与 macOS 验收任务改为在打包前装 `worker-ts` 依赖，并在产物里
   断言不存在 `python*` 可执行文件。`scripts/verify-packaged-worker.mjs` 与
@@ -895,9 +870,6 @@ downloadBilibiliVideo
 - **native session 运行时身份**：`web_page/session.rs` 的 `Owner.worker` 从
   `bundled_python_path` 改成 `bundled_deno_path`，跨重启识别的是随包 Deno 的文件身份；
   worker 成员的命令行判定改为 `--save-web-page-stdin` 与 `src/cli.ts` 入口。
-- **`--download-runtime-component` 不存在于任何一侧**：TypeScript 入口没有该模式，Python
-  `cli.py` 也不再注册；`APP_PYTORCH_RUNTIME_DIR` 仍注入存储校验探针，用于如实报告用户数据
-  目录里旧组件的状态，旧组件文件不自动删除。
 
 ### 平台范围与打包前必须处理的一件事
 
@@ -962,13 +934,8 @@ macOS Intel 已停止支持（2026-11-16）。`onnxruntime-node@1.29.0` 的 `bin
 - **协议与宿主：** 迁移仍受支持的 worker 模式和 `storage_validation` 入口（已落地，见「存储校验探针」），包括 BYOK 测试；保持 stdin
   限额、单条 stdout 结果、stderr 事件、错误语义以及 Rust 监督和进程树取消。现状：线协议常量与事件校验
   已落地并有静态守卫，「模型下载」模式已在真实网络跑通；其余模式与结构化诊断事件待迁移，见「协议入口」。同步
-  `contracts/desktop-worker-contract.json`、前端、Rust 和 worker 的模型枚举与版本；新任务只接受 ONNX，
-  历史记录中的旧模型标识仍可读取。
-- **设置与旧数据：** 旧 PyTorch 选择一次性迁移到 ONNX 并向用户提示；现有 ONNX 设置及其他设置保持不变，
-  未知值报错。真实旧媒体任务和网页笔记须能读取、续写和恢复；旧模型、缓存及组件文件不能自动删除。
-  升级时旧数据迁移控制记录可能包含 PyTorch 资产，必须验证不加载旧运行时的完整性检查和中断恢复；
-  无法核验时保留源数据和恢复状态。验证现有 `models/onnx/` 缓存经 TypeScript worker 直接读取，
-  缓存缺失时按需下载，且现有 SHA-256 校验与原子提交行为不变。
+  `contracts/desktop-worker-contract.json`、前端、Rust 与 worker 按相同的模型标识验证任务和模型准备请求。
+- **设置与存储**　全新安装默认使用 ONNX，显式指定其他模型时返回错误。验证 `models/onnx/` 的就绪判定、按需下载、SHA-256 校验及原子提交，并覆盖本版数据位置移动的中断恢复。
 - **测试与发行：** 将 Python 专属边界测试替换为适合 TypeScript 的等价检查；更新构建资源、运行时指纹、
   CI、两平台原生依赖及发布冒烟。核实实际安装包体积和现有发布流程，不额外引入双实现常驻或灰度系统。
 

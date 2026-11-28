@@ -43,8 +43,7 @@ pub(crate) use runtime::{
     resolve_fixed_paths, ensure_config_dirs, worker_launch, worker_runtime_bootstrap_env,
     RuntimePaths, ALLOW_REAL_ASR_ENV, AUDIO_REVIEW_CACHE_DIR_NAME,
     CACHE_DIR_ENV, DENO_DIR_ENV, DENO_NO_UPDATE_CHECK_ENV, DESKTOP_LOG_DIR_NAME,
-    MODELSCOPE_OFFLINE_ENV, MODEL_DIR_ENV,
-    OUTPUT_DIR_ENV, PYTORCH_RUNTIME_DIR_ENV,
+    MODEL_DIR_ENV, OUTPUT_DIR_ENV,
     RESOURCE_DIR_ENV, USER_DATA_DIR_ENV, WORKER_TS_ENTRY, WORKER_TS_STORAGE_VALIDATION_ENTRY,
     worker_ts_available,
 };
@@ -67,7 +66,7 @@ pub(crate) use history_deletion::HistoryDeletionState;
 pub(crate) const PROGRESS_EVENT_NAME: &str = "worker-progress";
 pub(crate) const PROGRESS_EVENT_PREFIX: &str = "APP_PROGRESS ";
 #[cfg(test)]
-pub(crate) const DESKTOP_WORKER_CONTRACT_VERSION: u32 = 12;
+pub(crate) const DESKTOP_WORKER_CONTRACT_VERSION: u32 = 13;
 pub(crate) const DIAGNOSTIC_EVENT_PREFIX: &str = "APP_DIAGNOSTIC ";
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -138,8 +137,6 @@ pub fn run() {
             video_processing::record_note_title_cancellation,
             video_processing::cancel_process,
             settings::get_llm_config,
-            settings::save_llm_config,
-            settings::dismiss_asr_model_migration,
             settings::get_audio_review_cache_usage,
             settings::clear_audio_review_cache,
             llm_providers::list_llm_providers,
@@ -210,7 +207,7 @@ mod tests {
     use super::path_to_env_string;
     #[cfg(all(debug_assertions, windows))]
     use super::register_deep_links_on_startup;
-    use super::settings::{load_llm_config_from_file, save_llm_config_to_file, LlmConfigInput};
+    use super::settings::load_llm_config_from_file;
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -303,8 +300,7 @@ mod tests {
                 "APP_LLM_MODEL=demo-model",
                 "APP_LLM_TIMEOUT_SECONDS=42",
                 "APP_OUTPUT_DIR=D:/Locus/results",
-                "APP_ASR_MODEL=iic/SenseVoiceSmall",
-                "APP_SETTINGS_SCHEMA_VERSION=2",
+                "APP_ASR_MODEL=iic/SenseVoiceSmall-onnx",
             ]
             .join("\n"),
         )
@@ -313,11 +309,7 @@ mod tests {
         let config = load_llm_config_from_file(&env_path).expect("load config");
 
         assert_eq!(config.output_dir, "D:/Locus/results");
-        assert_eq!(config.asr_model, "iic/SenseVoiceSmall");
-        assert_eq!(
-            config.supported_asr_models,
-            vec!["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"]
-        );
+        assert_eq!(config.asr_model, "iic/SenseVoiceSmall-onnx");
     }
 
     #[test]
@@ -332,69 +324,6 @@ mod tests {
         assert!(saved.contains("Desktop local settings"));
         assert!(saved.contains("APP_OUTPUT_DIR="));
         assert!(saved.contains("APP_ASR_MODEL=iic/SenseVoiceSmall-onnx"));
-        assert!(saved.contains("APP_SETTINGS_SCHEMA_VERSION=2"));
-        assert!(!saved.contains("APP_LLM_API_KEY"));
-    }
-
-    #[test]
-    fn save_asr_config_preserves_output_and_removes_old_llm_values() {
-        let env_path = temp_env_path("save_llm_config_updates_local_settings");
-        fs::write(
-            &env_path,
-            [
-                "# keep this comment",
-                "APP_LLM_PROVIDER=openai_compatible",
-                "APP_LLM_BASE_URL=https://old.example/v1",
-                "APP_LLM_API_KEY=old-secret",
-                "APP_LLM_MODEL=old-model",
-                "APP_LLM_TIMEOUT_SECONDS=44",
-                "OTHER_SETTING=keep-me",
-                "APP_OUTPUT_DIR=D:/Locus/custom-results",
-            ]
-            .join("\n"),
-        )
-        .expect("write test env");
-
-        let config = save_llm_config_to_file(
-            &env_path,
-            LlmConfigInput {
-                asr_model: "iic/SenseVoiceSmall".to_string(),
-            },
-        )
-        .expect("save config");
-        let saved = fs::read_to_string(&env_path).expect("read saved env");
-
-        assert_eq!(config.output_dir, "D:/Locus/custom-results");
-        assert_eq!(config.asr_model, "iic/SenseVoiceSmall");
-        assert_eq!(config.config_path, path_to_env_string(&env_path));
-        assert!(saved.contains("APP_OUTPUT_DIR=D:/Locus/custom-results"));
-        assert!(saved.contains("APP_ASR_MODEL=iic/SenseVoiceSmall"));
-        assert!(saved.contains("OTHER_SETTING=keep-me"));
-        assert!(!saved.contains("APP_LLM_PROVIDER"));
-        assert!(!saved.contains("APP_LLM_BASE_URL"));
-        assert!(!saved.contains("APP_LLM_API_KEY"));
-        assert!(!saved.contains("APP_LLM_MODEL"));
-        assert!(!saved.contains("APP_LLM_TIMEOUT_SECONDS"));
-    }
-
-    #[test]
-    fn save_asr_config_keeps_default_output_without_llm_credentials() {
-        let env_path = temp_env_path("save_asr_config_keeps_default_output");
-
-        let config = save_llm_config_to_file(
-            &env_path,
-            LlmConfigInput {
-                asr_model: "iic/SenseVoiceSmall".to_string(),
-            },
-        )
-        .expect("save ASR configuration");
-        let saved = fs::read_to_string(&env_path).expect("read saved env");
-
-        assert!(config.output_dir.is_empty());
-        assert_eq!(config.asr_model, "iic/SenseVoiceSmall");
-        assert!(saved.contains("APP_OUTPUT_DIR="));
-        assert!(saved.contains("APP_ASR_MODEL=iic/SenseVoiceSmall"));
-        assert!(saved.contains("Desktop local settings"));
         assert!(!saved.contains("APP_LLM_API_KEY"));
     }
 

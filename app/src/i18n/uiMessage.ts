@@ -26,6 +26,11 @@ export function uiMessage(
   return args === undefined ? { messageCode } : { messageCode, args };
 }
 
+export function asrSettingsErrorMessage(error: unknown, fallbackCode: string): UiMessage {
+  const code = error instanceof Error ? error.message : error;
+  return uiMessage(code === "ASR_MODEL_UNSUPPORTED" ? "errors.asr.modelUnsupported" : fallbackCode);
+}
+
 export function renderUiMessage(
   locale: SupportedLocale,
   message: UiMessage | null,

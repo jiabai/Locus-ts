@@ -72,7 +72,7 @@ export const errorResources = {
       dependencyMissing: "本地 ASR 依赖缺失，请重新安装或修复 {{product}}。",
       emptyTranscript: "本地 ASR 未识别到可用文字，请确认音频内容后重试。",
       runtimeFailed: "本地 ASR 运行失败，请稍后重试。",
-      modelUnsupported: "当前 ASR 模型不受支持，请选择受支持的模型。",
+      modelUnsupported: "本机配置中的语音识别模型不受支持。请将 APP_ASR_MODEL 设为 iic/SenseVoiceSmall-onnx。",
     },
     source: { identityUnavailable: "无法确认视频来源，请重新复制公开链接。" },
     task: {
@@ -201,7 +201,7 @@ export const errorResources = {
       dependencyMissing: "本機 ASR 相依元件缺失，請重新安裝或修復 {{product}}。",
       emptyTranscript: "本機 ASR 未辨識到可用文字，請確認音訊內容後重試。",
       runtimeFailed: "本機 ASR 執行失敗，請稍後重試。",
-      modelUnsupported: "目前不支援此 ASR 模型，請選擇受支援的模型。",
+      modelUnsupported: "本機設定中的語音辨識模型不受支援。請將 APP_ASR_MODEL 設為 iic/SenseVoiceSmall-onnx。",
     },
     source: { identityUnavailable: "無法確認影片來源，請重新複製公開連結。" },
     task: {
@@ -330,7 +330,7 @@ export const errorResources = {
       dependencyMissing: "A local ASR dependency is missing. Reinstall or repair {{product}}.",
       emptyTranscript: "Local ASR did not recognize usable text. Check the audio and try again.",
       runtimeFailed: "Local ASR failed. Try again later.",
-      modelUnsupported: "This ASR model is unsupported. Choose a supported model.",
+      modelUnsupported: "The speech recognition model in your local settings is unsupported. Set APP_ASR_MODEL to iic/SenseVoiceSmall-onnx.",
     },
     source: { identityUnavailable: "{{product}} could not confirm the video source. Copy the public link again." },
     task: {

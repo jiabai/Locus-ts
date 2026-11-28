@@ -26,10 +26,11 @@ def load_contract() -> dict[str, object]:
     return json.loads(contract_path.read_text(encoding="utf-8"))
 
 
-def test_contract_version_is_strictly_v12_while_request_versions_stay_fixed() -> None:
+def test_v13_desktop_and_v12_python_reference_share_request_versions() -> None:
     contract = load_contract()
 
-    assert DESKTOP_WORKER_CONTRACT_VERSION == contract["contractVersion"] == 12
+    assert DESKTOP_WORKER_CONTRACT_VERSION == 12
+    assert contract["contractVersion"] == 13
     assert LOCAL_MEDIA_CONTRACT_VERSION == 4
     assert PROCESS_VIDEO_CONTRACT_VERSION == 3
     assert contract["localMedia"]["workerRequest"]["properties"]["contract_version"] == {
@@ -101,7 +102,7 @@ def test_local_media_contract_is_closed_source_typed_and_non_echoing() -> None:
             "selectionToken": {"type": "string", "format": "uuid"},
             "asrModel": {
                 "type": "string",
-                "enum": ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+                "enum": ["iic/SenseVoiceSmall-onnx"],
             },
         },
         "additionalProperties": False,
@@ -128,7 +129,7 @@ def test_local_media_contract_is_closed_source_typed_and_non_echoing() -> None:
             "source_extension": {"type": "string", "enum": all_extensions},
             "asr_model": {
                 "type": "string",
-                "enum": ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+                "enum": ["iic/SenseVoiceSmall-onnx"],
             },
         },
         "additionalProperties": False,
@@ -225,7 +226,7 @@ def test_process_video_contract_separates_ipc_intent_from_worker_execution() -> 
                 "url": {"type": "string", "minLength": 1},
                 "asrModel": {
                     "type": "string",
-                    "enum": ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+                    "enum": ["iic/SenseVoiceSmall-onnx"],
                 },
             },
             "additionalProperties": False,
@@ -238,7 +239,7 @@ def test_process_video_contract_separates_ipc_intent_from_worker_execution() -> 
                 "url": {"type": "string", "minLength": 1},
                 "asr_model": {
                     "type": "string",
-                    "enum": ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+                    "enum": ["iic/SenseVoiceSmall-onnx"],
                 },
             },
             "additionalProperties": False,
@@ -762,7 +763,6 @@ def test_progress_argument_schemas_are_closed_and_safe() -> None:
                 "type": "string",
                 "enum": [
                     "iic/SenseVoiceSmall",
-                    "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch",
                     "iic/SenseVoiceSmall-onnx",
                     "iic/speech_fsmn_vad_zh-cn-16k-common-onnx",
                 ],

@@ -3,7 +3,7 @@
 // 公开笔记页 → 候选流 → 有序尝试（每个候选的主地址与备用地址）→ 顺便抓一条字幕。
 // 字幕是「尽力而为」：解析、页面、下载任一环节失败都不影响视频本身；只有视频
 // 全部候选都失败时才按最后一个错误归类，尺寸超限与停滞各有独立失败码。
-import {mkdir} from 'node:fs/promises';
+import {mkdir, rm} from 'node:fs/promises';
 import path from 'node:path';
 
 import {buildWorkerProgressEvent} from '../../protocol/events.ts';
@@ -162,6 +162,8 @@ async function downloadFirstAvailableStream(
 ): Promise<string> {
   let lastError: unknown = null;
   for (const [index, candidate] of candidates.entries()) {
+    // 一个候选的主地址和备用地址共享部分文件；不同候选可能使用不同编码。
+    await rm(`${outputPath}.part`, {force: true});
     for (const streamUrl of streamUrls(candidate)) {
       try {
         await downloadStreamToPath(streamUrl, outputPath, httpClient);

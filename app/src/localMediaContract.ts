@@ -1,3 +1,5 @@
+import { ONNX_ASR_MODEL, type SelectableAsrModel } from "./desktopWorkerProtocol";
+
 export const LOCAL_MEDIA_CONTRACT_VERSION = 4 as const;
 
 export const LOCAL_MEDIA_EXTENSIONS = {
@@ -17,7 +19,7 @@ export type LocalMediaSelectionView = {
 
 export type ProcessLocalMediaRequest = {
   selectionToken: string;
-  asrModel: "iic/SenseVoiceSmall" | "iic/SenseVoiceSmall-onnx";
+  asrModel: SelectableAsrModel;
 };
 
 export type LocalMediaParseResult<T> =
@@ -33,10 +35,6 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const UNSAFE_BASENAME_CHARACTER_PATTERN =
   /[\/\\\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
-const DESKTOP_ASR_MODELS = [
-  "iic/SenseVoiceSmall",
-  "iic/SenseVoiceSmall-onnx",
-] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -128,7 +126,7 @@ export function parseProcessLocalMediaRequest(
     !isRecord(value) ||
     !hasExactFields(value, ["selectionToken", "asrModel"]) ||
     !isSelectionToken(value.selectionToken) ||
-    !DESKTOP_ASR_MODELS.includes(value.asrModel as (typeof DESKTOP_ASR_MODELS)[number])
+    value.asrModel !== ONNX_ASR_MODEL
   ) {
     return INVALID_SELECTION;
   }
@@ -137,7 +135,7 @@ export function parseProcessLocalMediaRequest(
     kind: "valid",
     value: {
       selectionToken: value.selectionToken,
-      asrModel: value.asrModel as ProcessLocalMediaRequest["asrModel"],
+      asrModel: value.asrModel,
     },
   };
 }

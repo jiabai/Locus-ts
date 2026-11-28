@@ -201,13 +201,13 @@ describe("desktop worker protocol runtime", () => {
         status: "downloading",
         progress: 20,
         message_code: "model.file.downloading",
-        current_file: "../secret/model.pt",
+        current_file: "../secret/model_quant.onnx",
       },
       {
         status: "started",
         progress: 20,
         message_code: "model.file.downloading",
-        current_file: "model.pt",
+        current_file: "model_quant.onnx",
       },
     ]) {
       const parsed = "stage" in payload

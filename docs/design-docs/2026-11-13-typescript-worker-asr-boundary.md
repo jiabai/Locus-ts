@@ -41,12 +41,12 @@ TypeScript worker 只交付 `iic/SenseVoiceSmall-onnx`。任务流程通过稳�
 | 缓存目录不可读 | `ASR_MODEL_CACHE_UNAVAILABLE` |
 | `onnxruntime-node` 缺失或原生模块加载失败 | `ASR_DEPENDENCY_MISSING` |
 | 图加载失败、分段失败、单段识别失败、`dispose()` 后复用 | `ASR_RUNTIME_ERROR` |
-| 模型标识不在闭集内（含历史标识被当作新任务输入） | `ASR_MODEL_UNSUPPORTED` |
+| 模型标识不在支持列表内 | `ASR_MODEL_UNSUPPORTED` |
 
 取消不在接口内：按下面的职责划分，取消以 Rust 宿主终止完整进程树为准，异步返回值本身不承诺可中断
 同步原生推理。
 
-转写入口由 worker 的模型解析和组装代码创建当前唯一适配器，支持模型列表保持闭集。其他 worker 模块只依赖 `Transcriber`、公共结果类型和稳定错误语义。旧模型标识作为历史数据可读取；作为新任务输入须明确拒绝，不能悄悄映射到另一个模型。
+worker 创建转写适配器前先校验模型标识。其余模块只依赖 `Transcriber`、公共结果类型和错误码。
 
 ## 职责划分
 

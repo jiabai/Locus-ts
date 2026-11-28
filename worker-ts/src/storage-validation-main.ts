@@ -1,11 +1,15 @@
-// `python -m worker_core.storage_validation` 的 TypeScript 等价入口：
-// 宿主（Rust）在数据位置迁移的基线采集与核验两侧各调一次。
-// stdout 恰好一行 JSON（成功）或为空（失败），退出码 0/1/2 语义见 storage-validation.ts。
-import {runStorageValidationMain} from './storage-validation.ts';
+import {MODEL_DIR_ENV} from './protocol/contract.ts';
+import {inspectStorage} from './storage-validation.ts';
 
-const code = await runStorageValidationMain(
-  process.argv.slice(2),
-  (line) => process.stdout.write(`${line}\n`),
-  (line) => process.stderr.write(`${line}\n`),
-);
-process.exitCode = code;
+if (process.argv.length > 2) {
+  process.stderr.write('usage: storage-validation\n');
+  process.exitCode = 2;
+} else {
+  try {
+    const inspection = await inspectStorage(process.env[MODEL_DIR_ENV]);
+    process.stdout.write(`${JSON.stringify(inspection)}\n`);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  }
+}

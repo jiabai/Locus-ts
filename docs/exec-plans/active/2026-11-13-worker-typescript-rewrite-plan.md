@@ -2,7 +2,7 @@
 
 > This ExecPlan is a living document. The sections Progress, Surprises & Discoveries, Decision Log, and Outcomes & Retrospective must be kept up to date as work proceeds.
 
-状态：生产实现已基本完成，宿主已优先启动随包 Deno 上的 TypeScript worker，并在资产缺失时回落 Python。ASR 使用 `onnxruntime-node@1.29.0` 直接加载生产模型文件，沿用 `<根>/models/onnx/` 缓存与 `iic/SenseVoiceSmall-onnx` 标识；用户已于 2026-11-14 确认该方案。Python 与 Node 两侧的加载、推理、CTC 解码、ASR 前端、FSMN VAD 状态机与 VAD 在线前端均已完成实测比对；三平台真实公网冒烟已完成。发布目标已收窄为 Windows x64 与 macOS Apple Silicon，macOS Intel 于 2026-11-16 停止支持。剩余工作集中在 macOS 实启动、安装包资产与许可、最后两处 Python 入口以及运行边界回归。产品规格见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`，目标架构见 `docs/design-docs/2026-11-13-typescript-worker-architecture.md`，ASR 接口设计见 `docs/design-docs/2026-11-13-typescript-worker-asr-boundary.md`。
+桌面宿主使用随包 Deno 启动 TypeScript worker。ASR 通过 `onnxruntime-node@1.29.0` 加载 `<根>/models/onnx/` 下的模型。全新安装的配置、任务与模型准备统一使用 `iic/SenseVoiceSmall-onnx`。发布前仍需验证 Windows 干净安装、macOS Apple Silicon 原生运行、发行资产及其许可。产品规格见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`，目标架构见 `docs/design-docs/2026-11-13-typescript-worker-architecture.md`，ASR 接口设计见 `docs/design-docs/2026-11-13-typescript-worker-asr-boundary.md`。
 
 ## Purpose / Big Picture
 
@@ -10,13 +10,17 @@
 
 - 将自有 Python worker 换成 TypeScript，保留当前媒体、网页笔记、存储、工作间及 BYOK 行为；具体范围和用户数据保护见产品规格。
 - 只交付当前默认的 `iic/SenseVoiceSmall-onnx` 模型选项，并通过模型无关的 `Transcriber` 接口隔离 ASR 实现。新版本不提供 PyTorch 选项及其运行时组件；其他模型的实现不属于本次范围。
-- 现有 PyTorch 设置一次性迁移到 ONNX 并提示用户；历史任务与原模型文件、运行组件保留。验收全程自动化；粤语按原可行性测量决定排除在本次 ASR 质量语料之外。
+- 以全新安装验收，仅支持 ONNX。使用自动化语料验证 ASR 质量，粤语按可行性测量排除在本次语料之外。
 - 用户允许官方独立 yt-dlp 程序内置 Python，作为发行包内唯一第三方例外；自有 worker 不保留 Python 运行时。
 - 单独维护 TypeScript worker 包，沿用项目现有包管理方式，不为迁移引入根级 workspace 或前后端共享框架。代码共用仅在确有重复的稳定契约时考虑。
-- 不引入双运行时常驻、远程开关或更新通道；验证时在开发环境使用固定的旧版本作为对照。出现问题通过现有发布流程修复，数据兼容和原子恢复须独立验证。
+- 不引入双运行时常驻、远程开关或更新通道；验证时在开发环境使用固定的旧版本作为对照。出现问题通过现有发布流程修复，本版数据的原子恢复须独立验证。
 
 ## Progress
 
+- [x] 2026-11-28　抖音播放地址探测已能区分限流与作品不可用。TypeScript worker 和 Python 参考实现均已验证部分档位受限时仍能使用其他可用档位。
+- [x] 2026-11-28　修复小红书切换候选流后混入上一条视频字节的问题。TypeScript worker 与 Python 参考实现均已通过本机 HTTP 验证。
+- [x] 2026-11-28 Windows x64 安装包已包含 ONNX Runtime 所需的五个 Visual C++ DLL。构建时验证加载来源，解包后的 worker 已完成固定音频的离线转写。
+- [x] 2026-11-28 按全新版本修正桌面 ASR 流程。初始配置、模型准备和新任务统一使用 ONNX，显式指定其他模型时返回错误。
 - [x] 2026-11-13：完成默认 ONNX 路径的基线测量，记录生产参数、分段行为与语料结果，正式质量、性能与打包验收在重写阶段执行。Validation: `work/asr-spike/results/` 的基线与分段报告，以及 `docs/exec-plans/completed/` 中 2026-11-12 的可行性测量记录。
 - [x] 2026-11-13：明确单一 ONNX 模型、可替换 ASR 适配接口、自动化验收和独立 yt-dlp 例外；更新产品规格、接口设计、计划及待验证事项，生产代码未改动。Validation: 项目 `.venv` 执行 `scripts/validate_agents_docs.py --level ERROR` 和 `--level WARN` 均为 0 个错误、0 个警告；`git diff --check` 通过。
 - [x] 2026-11-13：核对历史实验结果、自动仲裁脚本与模型文件哈希，统一已完成实验记录及索引；正式验收使用候选输出之外生成的固定参考文本。Validation: `final-metrics*.json`、`arbiter.py`、`mirror-cross-check.json`，以及生产和实验模型的 SHA-256 实测。
@@ -57,7 +61,7 @@
 - [x] 2026-11-16：停止支持 macOS Intel——发布工作流删除 Intel 作业与 `build_macos_x64` 输入，macOS 验收工作流收窄为 Apple Silicon 并改名 `macos-acceptance.yml`，`build-installer` / `build-worker-ts` / `build-system-webview-host` / `make-macos-dmg.sh` 的 target 闭集只保留 `windows-x64` 与 `macos-arm64`，Rust 的 `macos-x64` 资源标识删除、非受支持平台在编译期失败，Intel 验收设计文档删除。Validation: `node --test scripts/tests/*.test.mjs` 171/171；`app/tests/tauri-window-config.test.ts` 30/30；文档治理 ERROR/WARN 0/0。
 - [ ] **macOS 实启动与原生依赖**：核验随包 Deno 在 Rust 监督进程下的启动、取消与进程树；核验 `onnxruntime-node` 的 macOS arm64 原生二进制、`--allow-ffi` 与 ASR golden。
 - [ ] **打包验收**：核验 Windows x64 与 macOS Apple Silicon 的原生依赖、官方下载器启动/取消、工作间依赖、安装包体积与第三方许可随附（Deno、onnxruntime、MCP SDK、entities、yaml，yt-dlp GPLv3+ 单列）。
-- [x] 2026-11-17：从发行包移除 Python 并收尾两处 Python 入口——`runtime::worker_launch` 固定返回随包 Deno 的启动参数，删除 `bundled_python_path`、Python 回落、`PYTHON*` 环境与 `vc_runtime` 预检；`WorkerLane` 在用随包 Deno 启动且四件资产不全时以 `WORKER_RUNTIME_UNAVAILABLE` 失败。`web_page/session.rs` 的 `Owner.worker` 改记 `bundled_deno_path` 的文件身份，worker 成员的命令行判定改认 `--save-web-page-stdin` 与 `src/cli.ts`；`--download-runtime-component` 在 TypeScript 与 Python 两侧都不再注册，`APP_PYTORCH_RUNTIME_DIR` 只用于存储校验探针报告旧组件状态。`scripts/build-installer.mjs` 删除 Python standalone 下载、`uv export`、`pip install`、VC++ 运行时 DLL、`runtime-manifest.json`、site-packages 裁剪与 macOS 自包含校验，`worker-ts/node_modules` 缺失即构建失败；`tauri.conf.json` 资源与仓库占位文件只留 `worker-ts` / `bin` / `web` / `webview-host`；`verify-packaged-worker.mjs` 与 `verify-macos-self-contained.mjs` 及其测试删除；发布与 macOS 验收工作流先跑 `npm ci --prefix worker-ts`，并在产物里断言不存在 `python*` 可执行文件；`tauri-dev-fresh-worker.mjs` 改为把 `worker-ts` 组装进资源目录供 `tauri dev` 使用。Validation: `cargo test --lib worker_runtime` 100/100、`cargo test --lib web_page` 17/17；全量 `cargo test --lib` 564 passed / 6 failed / 28 ignored，6 项均为既有失败——4 项落在 `data_storage`、`history_deletion` 与 `web_page` 文件权限套件（本机 ACL/扫描器伪失败），2 项是技术债已登记的对宿主计时敏感用例（`web_cancellation_reaps_real_root_and_pipe_inheriting_descendant`、`endless_validated_progress_cannot_extend_the_absolute_deadline`，单独复跑通过）；`node --test scripts/tests/*.test.mjs` 162/162；`worker-ts-runtime.test.mjs` 含真实 Deno 组装与启动 15/15；`npm --prefix app test -- tauri-window-config` 21/21；文档治理 ERROR/WARN 0/0。
+- [x] 2026-11-17：从发行包移除 Python 并收尾两处 Python 入口——`runtime::worker_launch` 固定返回随包 Deno 的启动参数，删除 `bundled_python_path`、Python 回落、`PYTHON*` 环境与 `vc_runtime` 预检；`WorkerLane` 在用随包 Deno 启动且四件资产不全时以 `WORKER_RUNTIME_UNAVAILABLE` 失败。`web_page/session.rs` 的 `Owner.worker` 改记 `bundled_deno_path` 的文件身份，worker 成员的命令行判定改认 `--save-web-page-stdin` 与 `src/cli.ts`；`--download-runtime-component` 在 TypeScript 与 Python 两侧都不再注册。`scripts/build-installer.mjs` 删除 Python standalone 下载、`uv export`、`pip install`、VC++ 运行时 DLL、`runtime-manifest.json`、site-packages 裁剪与 macOS 自包含校验，`worker-ts/node_modules` 缺失即构建失败；`tauri.conf.json` 资源与仓库占位文件只留 `worker-ts` / `bin` / `web` / `webview-host`；`verify-packaged-worker.mjs` 与 `verify-macos-self-contained.mjs` 及其测试删除；发布与 macOS 验收工作流先跑 `npm ci --prefix worker-ts`，并在产物里断言不存在 `python*` 可执行文件；`tauri-dev-fresh-worker.mjs` 改为把 `worker-ts` 组装进资源目录供 `tauri dev` 使用。Validation: `cargo test --lib worker_runtime` 100/100、`cargo test --lib web_page` 17/17；全量 `cargo test --lib` 564 passed / 6 failed / 28 ignored，6 项均为既有失败——4 项落在 `data_storage`、`history_deletion` 与 `web_page` 文件权限套件（本机 ACL/扫描器伪失败），2 项是技术债已登记的对宿主计时敏感用例（`web_cancellation_reaps_real_root_and_pipe_inheriting_descendant`、`endless_validated_progress_cannot_extend_the_absolute_deadline`，单独复跑通过）；`node --test scripts/tests/*.test.mjs` 162/162；`worker-ts-runtime.test.mjs` 含真实 Deno 组装与启动 15/15；`npm --prefix app test -- tauri-window-config` 21/21；文档治理 ERROR/WARN 0/0。
 - [x] 2026-11-17：运行边界——登录受限、令牌失效、限流、并发与取消。`BILIBILI_LOGIN_REQUIRED`、`XHS_NOTE_BLOCKED`、`DOUYIN_ROUTER_DATA_*` 经 `VIDEO_DOWNLOAD_FAILED` 的 `CODE: 文案` 传到前端 `extractSafeTechnicalDetails`，新增用例钉住平台码穿过媒体准备层；B 站与抖音文案改为明确「需要登录/会员、不支持登录态下载」。小红书令牌实测：无 token、错 token、旧 token 三种链接都返回 `XHS_NOTE_NOT_FOUND`（页面 4xx），新增 `video.xiaohongshu.notFound` 指引重新复制分享链接，`XHS_NOTE_BLOCKED` 保留「需要登录或未公开」。限流：下载层 429 单独成码 `DOWNLOAD_RATE_LIMITED`，抖音分享页（仍重试 3 次）与媒体流映射 `DOUYIN_RATE_LIMITED`，B 站 HTTP 429 与风控码 -412/-509 映射 `BILIBILI_RATE_LIMITED`（主备地址不再换地址重试），小红书媒体流映射 `XHS_RATE_LIMITED`；前端注册三个新码并补三语文案。并发与取消：`WorkerLane` admission 互斥与 `request_process_cancellation`（Windows `taskkill /T /F`、Unix TERM→KILL）已有真实子进程用例；取消即强杀，进程结束后不会再发起模型请求。工作间计费：`managed draft checkout happens once for the whole tool loop` 与 `the real draft runner wires MCP tools, skills and a single LLM checkout` 覆盖一次 checkout，`DRAFT_SEED_INVALID` 在 checkout 前返回；MCP SDK 默认 60s 请求超时，无需另加。Validation: `npm --prefix worker-ts test` 408/408（新增 7 项：管线码透传 1、B 站限流 2、抖音限流 2、小红书映射 1、下载层 429 1）、`typecheck` 0 错；`npm --prefix app test` 132 文件 / 1551 passed / 1 skipped；`node --test scripts/tests/*.test.mjs` 162/162；文档治理 ERROR/WARN 0/0。
 - [ ] **运行边界与完整验收**：真实托管 checkout 的计费边界（需线上凭证）；为 macOS 生成并评审 golden，把门禁接入 CI。
 
@@ -74,7 +78,6 @@
 - Evidence: **生产前端的 dither 不可逐项复现。** `WavFrontend` 的 `dither` 为 1.0，`kaldi-native-fbank` 的 `RandomState` 以当前时间初始化种子，同一段音频两次 Fbank 最大相差 5.43。数值验收在 `dither=0` 的确定性配置下进行，生产配置按多次运行的识别文本集合验收。`work/asr-spike/results/frontend-ts-compare.json`。
 - Evidence: **FSMN VAD 是有状态图，分段由配置与状态机共同决定。** 生产 `Fsmn_vad_online` 每 10 秒块输入 `speech` [1,T,400] 与 `in_cache0..3` [1,128,19,1]，输出 `logits` [1,T,248] 与 `out_cache0..3`；`config.yaml` 的 `model_conf` 与 `WavFrontendOnline` 的 `dither=0.0`、LFR 5/1 决定 `E2EVadModel` 的窗口检测、最大段长 20000 ms 与跨块事件配对。事件流是「块 → batch → 事件列表」三层，`-1` 为未闭合端点，`_decode_onnx_vad_events` 要求 batch 长度为 1。2026-11-14 Node 侧移植后，`logits` 与缓存误差为 0、分段与事件流逐项一致；块 0 的 `out_cache0` 幅值 6.47 成为块 1 的 `in_cache0`，不是平凡零状态。`work/asr-spike/results/vad-ts-compare.json`。VAD 前端的跨块缓存与 ASR 前端参数不同，不能复用同一次前端验证的结论；同日已单独移植 `WavFrontendOnline` 并逐块比对：waveform 边界逐值一致、`feats` 最大绝对误差 `5.09e-5` 至 `1.66e-4`，`is_final` 尾帧补齐由各用例最后一块覆盖。
 - Evidence: `work/asr-spike/arbiter.py` 使用待测候选生成仲裁文本，`final-metrics.json` 和 `final-metrics-preroll.json` 因此产生不同基线 CER。正式比较需要在运行候选前冻结独立参考文本。
-- Evidence: `app/src-tauri/src/data_storage_validation.rs` 的旧迁移基线记录模型标识、PyTorch 组件和指纹；模型设置迁移、进行中的位置迁移与历史资产需要单独覆盖。
 - Evidence: **端到端文本差异来自前端 FFT，不是运行时。** 同一份 Python `feats` 在 `onnxruntime-node@1.29.0`
   下与 Python `onnxruntime 1.28.0` 的 `ctc_logits` 最大绝对误差为 0、105 个 token 完全一致；
   改用 TypeScript 前端算出的 `feats`（最大误差 `2.8e-5`）后 `logits` 差 2.3、第 33 个 token 起
@@ -212,10 +215,14 @@
 
 ## Decision Log
 
+- 2026-11-28　抖音播放地址按现有顺序探测各档清晰度。有效响应提供可下载的候选。所有档位探测结束后仍无候选时，只要收到过 HTTP 429，就将 `DOUYIN_RATE_LIMITED` 传给桌面端。
+- 2026-11-28　以笔记页中的一条候选流作为视频续传的范围。开始尝试每个候选时清除已有的 `.mp4.part`，该候选的主地址和备用地址共享随后写入的字节。视频总长度相同不足以判定两个候选的内容相同。
+- 2026-11-28　按 `dumpbin /DEPENDENTS` 检查 Windows x64 CPU binding 与 ONNX Runtime 1.29.0。两者共依赖 `msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`。安装包从 Visual Studio 的 x64 可再发行目录复制这些文件，构建时核对已加载模块的路径。
+- 2026-11-28 桌面契约修订为 13，新建 URL、本地媒体任务与模型下载成功结果仅接受 ONNX。两类任务的请求结构沿用版本 3 和 4。下载进度中的模型字段表示资源来源，ONNX 所需的 BPE 文件仍来自原 SenseVoice 仓库。存储探针 v2 仅报告 ONNX 缓存。开发期用 Python v12 生成跨语言测试基准。
 - Decision: worker 重写范围只包含当前 ONNX 模型，ASR 通过可替换接口接入；其他模型留待后续决定。Rationale: 用户确定本次交付范围。Date/Author: 2026-11-13 / User。
 - Decision: 验收全程自动化，允许官方独立 yt-dlp 程序内置 Python 作为唯一第三方例外。Rationale: 用户确认验收和发行边界。Date/Author: 2026-11-13 / User。
 - Decision: 使用候选输出之外独立生成并固定的参考文本。Rationale: 自动识别参考只能作为质量代理指标，现有仲裁文本依赖候选输出。Date/Author: 2026-11-13 / Codex。
-- Decision: ASR 采用 `onnxruntime-node` 直接加载生产 `iic/SenseVoiceSmall-onnx` 模型文件，沿用 `<根>/models/onnx/` 缓存、就绪标记、哈希校验与模型标识；TypeScript 侧实现前端、CTC 解码、文本清理与 FSMN VAD 状态机。Rationale: 权重、分段与解码规则与生产基线一致，现有缓存可直接读取，升级无需重新下载模型。Date/Author: 2026-11-14 / User。
+- Decision: ASR 采用 `onnxruntime-node` 直接加载生产 `iic/SenseVoiceSmall-onnx` 模型文件，沿用 `<根>/models/onnx/` 缓存、就绪标记、哈希校验与模型标识；TypeScript 侧实现前端、CTC 解码、文本清理与 FSMN VAD 状态机。Rationale: 权重、分段与解码规则与生产基线一致，就绪且通过哈希校验的缓存可直接读取。Date/Author: 2026-11-14 / User。
 - Decision: `onnxruntime-node` 固定为 `1.29.0`，纳入依赖锁与三平台打包校验。Rationale: 与生产基线 Python `onnxruntime 1.28.0` 的推理数值行为一致，逐帧 argmax、CTC token 序列与识别文本相同。Date/Author: 2026-11-14 / Codex。
 - Decision: FSMN VAD 按生产 `Fsmn_vad_online` 的 10 秒分块有状态路径实现，逐块移植 `E2EVadModel`、事件合法性校验与跨块配对；VAD 前端使用 `dither=0.0`、LFR 5/1、400 维，与 ASR 前端的 7/6、560 维分开实现。Rationale: 分段时间戳决定文字稿可定位性；实测证明缓存传递与状态机可在 `onnxruntime-node@1.29.0` 下逐值复现，前端跨块缓存另列验证项。Date/Author: 2026-11-14 / Codex。
 - Decision: 不移植 kiss_fft 追求与 Python 逐位一致；TypeScript 端到端文本允许前端浮点级差异，质量按 CER 门槛与候选无关的独立参考文本验收，运行时要单独用同一份 `feats` 证明 `logits` 一致。Rationale: 同一 `feats` 下运行时误差为 0，差异全部来自 FFT 算法；`Math.fround` 实验无改善，精确移植 kiss_fftr 的 radix-4 分解与 twiddle 表成本高且超出本次单一模型范围。实测依据（2026-11-14）：8 条窗口相对 Paraformer 参考的增量 `−0.159pp`、人工校对真值两侧同分 `1.92%`、差异字符多字与漏字对称。Date/Author: 2026-11-14 / Codex。
@@ -238,7 +245,7 @@
 - Decision: 第六个 target `draft` 先迁它依赖的检索工作间，再接成稿链：MCP 用官方 `@modelcontextprotocol/sdk` 的 streamable-http 客户端（工具名与参数结构取自 `tools/list`，本地不预设），技能 frontmatter 用 `yaml` 解析（SKILL.md 随 `worker-ts/skills/` 分发），计划与技能各用独立注释哨兵整段替换 system 消息；整次成稿只 checkout 一次凭证，40 轮共用同一 endpoint。Rationale: `agent_runtime` 的 `ToolLoopAgentRunner` 是 Python 依赖，自行复制它的协议解析与 YAML 解析会造出两份不可信实现；用官方 SDK 与 `yaml` 让「连真实 anysearch 端点」成为可验证的接线，而不是替换 import。工具集的装配顺序、提示词、失败文案与产物路径仍以 Python 生产源码生成的 golden 逐字节比对。Date/Author: 2026-11-15 / Codex。
 
 - Decision: URL 下载器使用官方独立 yt-dlp 可执行文件，Windows x64 用 `yt-dlp.exe`、macOS 用 universal `yt-dlp_macos`，按固定版本 `2026.10.26` 与官方 SHA-256 随包分发，运行时禁止自动更新与回退 Python 模块。Rationale: 发行包不携带自有 Python，而 PyInstaller 可执行文件自带 Python 是用户确认的唯一例外；固定版本与哈希让随包资产是否被替换成为可判定事实。官方 release 只提供一份 macOS universal 文件，x64 与 arm64 共用。Date/Author: 2026-11-15 / Codex。
-- Decision: 随包 PyInstaller 可执行文件按 GPLv3+ 组合作品分发，发行包随附许可文本、第三方许可清单与对应源码获取方式；`--download-runtime-component` 不再迁移。Rationale: 官方明确说明打包可执行文件含 GPLv3+ 代码，zipimport 版与源码包虽无此义务但无法满足 Windows 与 macOS 的独立运行；旧 PyTorch 运行时组件与新版本只提供 ONNX 的范围冲突，保留用户数据目录里的旧组件文件即可满足升级兼容。Date/Author: 2026-11-15 / Codex。
+- Decision: 随包 PyInstaller 可执行文件按 GPLv3+ 组合作品分发，发行包随附许可文本、第三方许可清单与对应源码获取方式；`--download-runtime-component` 不再迁移。Rationale: 官方明确说明打包可执行文件含 GPLv3+ 代码，zipimport 版与源码包虽无此义务但无法满足 Windows 与 macOS 的独立运行。Date/Author: 2026-11-15 / Codex。
 - Decision: 下载命令前缀由调用方注入（官方独立可执行文件路径），三平台下载函数与小红书字幕探测作为 `downloadVideo` 的注入点，不提供默认策略。Rationale: Python 的解释器模块入口不能复用，产品规格禁止回退到系统 Python；在传输层接通前给默认策略会让 URL 任务静默成功却拿不到视频。命令参数本身仍以 Python 生产源码生成的 golden 逐项比对。Date/Author: 2026-11-15 / Codex。
 - Decision: 字幕的 HTML5 实体解码使用 `entities@6.0.0`（BSD-2-Clause），不复制 Python 标准库里 2231 条实体表。Rationale: HTML5 字符引用是成熟的标准化规则，手工复制实体表或无分号最长前缀匹配会引入难以察觉的偏差；该库已实测能在随包 Deno `2.9.1` 的 `nodeModulesDir: "manual"` 布局下加载，发行包须随附其许可文本。Date/Author: 2026-11-15 / Codex。
 - Decision: URL 清单沿用 Python 的「无 `source_kind`」形状，只写 `source_url` / `source_identity` / `platform`；读回时缺失、`null` 与显式 `"url"` 都按 URL 处理。Rationale: `task.json` 是 Rust / Python / TypeScript 三方共读的持久化状态，多写一个键就会让宿主把 URL 任务误判成第三种来源；身份必须重新过平台识别且规范 URL 必须相等，才能阻止分享链接里的 token 或篡改的稳定 ID 进入历史记录。URL 任务身份与清单先于下载管线落地，是为了让后续接线不必同时改持久化格式。Date/Author: 2026-11-15 / Codex。
@@ -284,7 +291,7 @@
 ### 实施步骤
 
 1. 建立独立 TypeScript worker 包，逐项映射 `worker/worker_core/cli.py` 中仍受支持的模式与 `storage_validation` 入口，保留请求大小、stdin、stdout 单结果、stderr 进度前缀和退出语义。更新 `app/src-tauri/src/worker_runtime/command.rs`、`runtime.rs` 及 Python 子进程调用点，包括 BYOK 探针和存储校验。
-2. 迁移任务、网页保存、媒体来源、字幕、下载、ffmpeg、模型下载和缓存管理；沿用当前数据根许可、来源校验、原子提交、事务恢复和取消行为。通过真实旧任务验证续写，保留历史和合集。
+2. 迁移任务、网页保存、媒体来源、字幕、下载、ffmpeg、模型下载和缓存管理；沿用当前数据根许可、来源校验、原子提交、事务恢复和取消行为。以本版创建的任务验证续写、历史和合集。
 3. 按 ASR 设计文档实现 `Transcriber`、公共 `Transcript` 类型及唯一 ONNX 适配器；用 `onnxruntime-node@1.29.0`
    加载生产 `model_quant.onnx` 与 FSMN VAD ONNX，在适配器内实现 ASR 的 Fbank/LFR 7/6/CMVN 前端、
    CTC greedy 解码、`tokens.json` 映射、SentencePiece 拼接、标签清理，以及 VAD 独立的
@@ -292,14 +299,22 @@
    跨块配对、分段、时间戳与失败映射。
    运行时依赖、模型张量与 VAD 状态限制在适配器内；沿用 `<根>/models/onnx/` 的就绪标记、哈希校验
    与按需下载，逐项比对 Python 基线的特征张量、解码结果与分段时间戳。
-4. 收窄受支持模型列表，更新 `contracts/desktop-worker-contract.json` 及前端、Rust、worker 的模型枚举、请求校验、结果校验和测试；检查总契约与各请求版本的语义并同步版本与断言。历史清单的旧模型标识仍可读取，直接提交旧模型作为新任务或下载请求须明确拒绝，不能伪装为 ONNX 请求。
-5. 在 `app/src-tauri/src/settings.rs` 的版本化设置迁移中处理旧 PyTorch 选择：在支持列表校验之前一次性迁移到 ONNX，保留其他配置并显示可关闭的提示；现有 ONNX 选择不提示。更新设置与模型准备界面，移除 PyTorch 运行组件下载入口及相关错误提示。对未知模型继续明确报错。
-6. 处理 `app/src-tauri/src/data_storage_validation.rs`、`worker/worker_core/storage_validation.py` 及数据位置迁移的旧控制记录：旧基线可能包含 PyTorch `ready_models`、组件版本及指纹。将旧资产按数据完整性核验并保留，不能在无 Python 的新 worker 中尝试导入 PyTorch；迁移中断或升级后的旧记录须安全恢复，无法证明数据完整时保持恢复状态且不得清理源文件。保留旧模型、组件文件及历史任务，TypeScript worker 直接读取现有 ONNX 缓存并沿用其校验规则。
+4. 桌面契约、前端、Rust 和 worker 使用相同的 ONNX 模型标识。明确拒绝指定其他模型的新任务和下载请求。
+5. 新配置使用 ONNX，设置页显示模型及安装状态。覆盖首次启动和显式指定无效模型时的错误处理。
+6. 数据位置校验使用存储探针 v2，核对移动前后的 ONNX 模型就绪状态。本版文件、任务、合集和网页笔记仍有完整性及中断恢复校验。
 7. 实现工作间所有目标和依赖能力，逐项核对工具协议、AI 产物、使用量、错误与取消；覆盖托管、BYOK、网页和媒体来源。
 8. 修改 `scripts/build-installer.mjs`、`app/src-tauri/tauri.conf.json` 和发布 CI，替换自有 Python 资源、依赖导出、指纹与导入检查；停止分发和下载 PyTorch 运行组件；加入 `onnxruntime-node` 与受支持平台的原生依赖，记录许可、来源、版本和校验。按已定布局打包：worker 源码与 `node_modules` 外置，`node_modules` 只保留目标平台的 `bin/napi-v6/<platform>/<arch>` 与 CPU 必需的 `onnxruntime.dll`/`onnxruntime_binding.node`，随 `deno.json` 声明 `nodeModulesDir: "manual"`；不要用 `deno compile`。检查打包产物、模型按需下载与运行时启动链，确保满足用户确认的 Python 范围。
 9. 将现有测试按可观察行为迁移；Python AST 或导入边界测试改为适用于 TypeScript 的等价边界检查。更新 `AGENTS.md`、`docs/ARCHITECTURE.md`、`docs/EXECUTION_GATES.md` 等实际受影响文档，完成下列验收后归档。
 
 ## Validation and Acceptance
+
+- 抖音本机 HTTP 验收覆盖全部档位返回 429、429 与 404 混合、全部返回 404，以及 429 后找到可下载视频的情况。Node 与随包 Deno 2.9.1 均通过，成功下载的文件与源内容逐字节一致。Python 另验证了可用档位出现在 429 之前的情况。411 项 worker 测试、58 项 Python 下载相关测试、90 项桌面错误提示相关测试及 TypeScript 类型检查均通过。抖音契约测试同时接受 LF 与 CRLF 换行，161 项 Node 脚本测试全部通过。
+- 小红书下载回归使用两条等长、内容不同的视频流。Deno 2.9.1 和 Node 均验证了两个主地址从头下载，第二候选的备用地址从第 6 个字节偏移续传，最终文件与第二候选逐字节一致。Python 的独立 HTTP 用例验证切换后生成的 4096 个字节全部来自第二候选。TypeScript 类型检查、407 项 worker 测试和 58 项 Python 相关测试通过。脚本测试通过 160/161 项，剩余一项为已有的抖音下载 CRLF 断言。
+- Windows x64 运行库检查使用 Deno 2.9.1 和 ONNX Runtime 1.29.0。组装后的 worker 为 47.5 MiB。构建检查执行 CPU 矩阵乘法，再向 Windows 查询七个模块的加载路径。移走包内的 `msvcp140_atomic_wait.dll` 后，构建检查按预期失败。15 项组装测试与 19 项 Python 脚本及协议测试通过。
+- Windows x64 的 Tauri debug NSIS 验收包共 176,761,622 字节。独立解包后，五个 CRT DLL、ONNX Runtime、binding 和四个随包可执行文件的 SHA-256 均与组装目录一致。解包内的 Deno 从本目录加载七个原生模块，离线转写 12 秒样本得到 58 个字符。全量脚本测试通过 160/161 项，剩余一项为抖音下载测试的 CRLF 断言。此次验证使用已安装开发工具的 Windows 主机，全新系统上的安装流程仍待发布验收。
+- 2026-11-28，Windows x64。相同的 ONNX 缓存通过 Deno 模型准备和存储探针校验。Deno 离线转写 `speech-12s.wav` 得到 58 个字符，任务清单的 `model` 和 `transcript.engine` 都是 `iic/SenseVoiceSmall-onnx`。显式指定 PyTorch 时，URL、本地媒体和下载入口分别返回 `INVALID_REQUEST_PAYLOAD`、`LOCAL_MEDIA_VALIDATION_FAILED` 和 `ASR_MODEL_UNSUPPORTED`，两个媒体入口均未创建任务目录。
+- 固定语料验证通过。12 秒语音和 32 秒对话的字符错误率均为 0%，3 秒静音得到零段。TypeScript worker 的 406 项测试通过。Node 脚本测试通过 160/161 项，抖音下载断言匹配固定的 LF 换行，在 Windows CRLF 工作目录中失败。
+- Rust 全量串行测试通过 564 项，默认忽略 28 项。数据目录复制锁用例在并行测试中失败一次，单独复测和全量串行复测均通过。前端 lint 和生产构建通过，前端测试通过 1538 项，1 项缺少跨语言夹具，另有 5 项依赖外部 Chrome 的用例未运行。Python 脚本、协议及进度事件测试通过 110 项。
 
 所有验收自动运行，命令、输入版本、平台、退出状态和结果由实施者在本节记录。ASR 链路已有可执行门禁
 `scripts/asr-verification/run.mjs`，以下 ASR 相关条目应优先走该门禁；`worker-ts` 的整体门禁脚本尚不存在，
@@ -313,8 +328,8 @@
   记录理由并重新评审基线。配套 `npm --prefix worker-ts test`（20 项，不需要模型）覆盖接口与失败语义，
   `node --test scripts/tests/asr-verification-assets.test.mjs`（5 项）覆盖资产与边界守卫。
 
-- **功能与契约：** 逐入口验证有效及无效请求、闭集进度、结构化结果、错误码、超时和进程树取消；覆盖媒体与网页任务、旧任务续写、历史合集、存储迁移验证、BYOK 连接、工作间各目标与失败恢复。对新任务和模型下载断言只接受 ONNX，旧任务及旧模型标识仍可读取。执行前端、Rust、worker、脚本和文档治理的相关门禁，复核 `docs/EXECUTION_GATES.md`。
-- **模型设置与旧数据：** 用真实旧版设置覆盖旧 PyTorch、现有 ONNX、空值和未知模型；验证一次性迁移与提示、重复启动、其他配置保留、未知值报错及非静默下载。覆盖现有 ONNX 缓存存在或缺失、旧组件存在、数据位置迁移或恢复中断后升级等情形；验证缓存存在时 TypeScript worker 直接读取、模型文件与哈希不变、无需重新下载；核验旧任务、源文件、目标文件和控制记录，未完成恢复时不得清理源文件。
+- **功能与契约**　逐入口验证请求、进度、结果、错误码、超时和取消。覆盖本版任务续写、历史合集、数据位置移动、BYOK 连接、工作间各目标与失败恢复，执行 `docs/EXECUTION_GATES.md` 中的相关检查。
+- **模型设置与缓存**　验证全新配置默认 ONNX，非法模型在下载或创建任务前失败。分别验证缓存就绪、缺失和损坏，并以固定音频验证离线转写。
 - **ASR 前端与解码等价性：** 数值比对在 `dither=0` 的确定性配置下逐项比对 Python 基线与 TypeScript
   实现的 Fbank 特征、LFR 拼帧结果、CMVN 后的 `speech` 张量、`speech_lengths` 与 `feats` 最大误差；
   再用**同一份** `feats` 比对 `ctc_logits`、CTC 解码 token 序列与分段时间戳，运行时差异须为 0。
@@ -336,7 +351,7 @@
 - **ASR 结构：** 每个送入识别器的块不超过 20.5 秒，补边不能重叠重复识别；覆盖句首、长停顿、长文件、无语音和纯音乐。输出 schema、时间戳边界和用户可定位性必须通过测试。
 - **自动化识别质量：** 以当前 Python ONNX 生产路径为基线，基线与候选均识别同一批固定的音频窗口，使用候选无关的同一份自动参考文本比较。中文采用 Paraformer，英文为主窗口使用适合英文的独立本地参考；中英文分别报告，不能用中文参考模型推断英文质量。所有参考文本和模型哈希在候选运行前冻结。字符单位和编辑距离沿用 `work/asr-spike/metrics/compute.py` 的 `units` 与 `levenshtein` 规则：中文逐字、英文和数字按字符并保留词边界标记，标点与空白不参与；每个窗口的 CER 为编辑距离除以参考单位数，空参考作为独立边界用例处理。中文窗口 CER 算术均值增量 ≤0.5 个百分点、任一中文窗口增量 ≤2 个百分点；英文窗口采用相同阈值单独计算。漏句计数为参考与输出的编辑距离回溯中连续删除至少 10 个单位的次数；重复循环沿用 `repetition_loops` 的长度 1 至 20 单位、连续至少三次规则，两侧各自总数均不得高于基线。语种误判及无语音输出按固定语料标签独立核验；未能提供可信自动参照的语种或音频类别保持未验证。测试同时记录每条结果与模型版本；参考生成步骤、单位规则、分组、判定阈值及窗口在跑候选前冻结，不能根据候选结果调整。自动参考的误差与偏差必须随结果报告：报告须包含参考与基线引擎的互比 CER 作为噪声基准，参考对该窗口明显失效时（如中英混合超出中文参考词表）该窗口单列，不计入增量判定。2026-11-14 已按此口径实测：8 条中文窗口增量 `−0.159pp`、参考与基线互比 CER `23.64%`、`mixed-a16z` 单列为参考失效。
 - **性能：** 同机同语料重复测量，与当前 Python ONNX 路径比较，记录聚合识别耗时、逐条实时因子、峰值内存及长文件稳定性；沿用聚合耗时 ≤基线 1.0 倍、逐条 ≤1.2 倍、内存 ≤1.5 倍。记录测量次数、统计口径和环境。
-- **两平台与打包：** Windows x64 与 macOS Apple Silicon 分别通过 `onnxruntime-node` 原生依赖加载和打包应用端到端自动冒烟；检查发行文件及运行组件只在官方独立 yt-dlp 内含 Python，核验许可证、完整性、模型按需获取与用户升级。记录两平台安装包体积与旧版本比较。worker 以随包 `deno.exe` 加外置 `node_modules` 启动，权限为 `--allow-read --allow-write --allow-ffi`，`node_modules` 由 `deno.json` 的 `nodeModulesDir: "manual"` 解析；冒烟必须断言真实推理成功并校验随包 `onnxruntime.dll` 哈希，防止在用户机器上回退到 `C:\Windows\system32\onnxruntime.dll`（1.17.1）这类系统旧版；确认打包删除了非目标平台的 `bin` 与 CPU 路径不需要的 DLL 后冒烟仍通过。
+- **两平台与打包：** Windows x64 与 macOS Apple Silicon 分别通过 `onnxruntime-node` 原生依赖加载和打包应用端到端自动冒烟；检查发行文件及运行组件只在官方独立 yt-dlp 内含 Python，核验许可证、完整性、模型按需获取与全新安装。记录两平台安装包体积与旧版本比较。worker 以随包 `deno.exe` 加外置 `node_modules` 启动，权限为 `--allow-read --allow-write --allow-ffi`，`node_modules` 由 `deno.json` 的 `nodeModulesDir: "manual"` 解析；冒烟必须断言真实推理成功并校验随包 `onnxruntime.dll` 哈希，防止在用户机器上回退到 `C:\Windows\system32\onnxruntime.dll`（1.17.1）这类系统旧版；确认打包删除了非目标平台的 `bin` 与 CPU 路径不需要的 DLL 后冒烟仍通过。
 
 ## Outcomes & Retrospective
 
@@ -366,7 +381,7 @@ Python MCP 端点验证，托管 checkout 与 BYOK 的计费边界、进程树�
 Residual risk: `onnxruntime-node` 原生依赖的 macOS 打包与许可、macOS Apple Silicon golden 尚未生成、
 Windows 上回退到 `C:\Windows\system32\onnxruntime.dll`（1.17.1）旧版的风险、分段在临界帧上跨实现
 漂移 10~120 ms（靠 fixture 选点规避，不是代码修正）、英文与中英混合窗口的适用独立参考
-（现有 Paraformer 中文词表对 `mixed-a16z` 失效，该条增量无判别力）、逐条性能、旧数据迁移恢复尚未验证；
+（现有 Paraformer 中文词表对 `mixed-a16z` 失效，该条增量无判别力）、逐条性能、本版数据目录的中断恢复尚未验证；
 参考与主候选互比 CER 为 `23.64%`，参考噪声远大于待测差异，正式验收必须记录实际运行证据并同时报告
 参考噪声基准。
 - Decision: 小红书传输层复用同一套 `DownloadToPathOptions` 与主路径 runner 语义：页面 GET 与媒体流共用一个 `FetchXiaohongshuHttpClient`（按主机记忆 Cookie），视频流 2 GiB/120 秒无进展、字幕 2 MiB/30 秒，字幕地址限定 `xhscdn.com` 与 `xiaohongshu.com` 的 https。Rationale: 小红书未登录页面就会下发 Cookie，媒体 CDN 校验 Referer 与 Cookie，拆成两个客户端会让真实下载概率性失败；字幕是可选产物，任何失败都必须收敛成「没有字幕」，不能把 2 MiB 上限或主机白名单错误抛进视频任务的失败码。`urllib.parse` 的语义（主机大小写保留、`parse_qs` 丢空值、`geturl` 只小写 scheme）单独复刻在 `url.ts`，因为 `new URL` 会改写清单里的规范 URL。Date/Author: 2026-11-16 / Codex。

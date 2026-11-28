@@ -15,9 +15,11 @@ import {
   prepareWorkerTsRuntime,
   pruneOnnxRuntimeBinaries,
   runtimeNodeModulesFilter,
+  WINDOWS_ONNX_CRT_DLLS,
   WORKER_TS_RESOURCE_DIR,
   WORKER_TS_SMOKE_EXPECTED,
 } from "../build-worker-ts.mjs";
+import { runWindowsOnnxSmoke } from "../smoke-windows-onnx.mjs";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(testDir, "..", "..");
@@ -292,5 +294,17 @@ test(
     });
     assert.equal(result.stdout, WORKER_TS_SMOKE_EXPECTED);
     assert.ok(result.bytes > 0);
+    if (process.platform === "win32") {
+      const nativeDir = join(result.root, "node_modules", "onnxruntime-node", "bin", "napi-v6", "win32", "x64");
+      assert.deepEqual((await readdir(nativeDir)).sort(), [
+        "msvcp140.dll", "msvcp140_1.dll", "msvcp140_atomic_wait.dll",
+        "onnxruntime.dll", "onnxruntime_binding.node", "vcruntime140.dll", "vcruntime140_1.dll",
+      ]);
+      // 新进程必须发现包内缺件，即使开发机已安装系统运行库。
+      await rm(join(nativeDir, "msvcp140_atomic_wait.dll"));
+      assert.throws(() => runWindowsOnnxSmoke({
+        denoBinary, workerRoot: result.root, cacheRoot, nativeDir, crtDllNames: WINDOWS_ONNX_CRT_DLLS,
+      }), /Packaged Windows ONNX smoke failed/);
+    }
   },
 );

@@ -2,11 +2,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type {
   AudioReviewCacheUsage,
   LlmConfig,
-  LlmConfigDraft,
 } from "../../settingsClient";
 import type { InsightPreferenceState } from "../../insightPreferencesClient";
 import type { SettingsController } from "./useSettingsController";
-import { uiMessage } from "../../i18n/uiMessage";
 import type { DiagnosticExportController } from "../diagnostics/useDiagnosticExport";
 
 type StateUpdater<T> = T | ((current: T) => T);
@@ -21,20 +19,16 @@ type HookHarness = {
 const mocks = vi.hoisted(() => ({
   clearAudioReviewCache: vi.fn<() => Promise<AudioReviewCacheUsage>>(),
   clearInspirationProfile: vi.fn<() => Promise<InsightPreferenceState>>(),
-  dismissAsrModelMigration: vi.fn<() => Promise<LlmConfig>>(),
   getAudioReviewCacheUsage: vi.fn<() => Promise<AudioReviewCacheUsage>>(),
   getInsightPreferences: vi.fn<() => Promise<InsightPreferenceState>>(),
   getLlmConfig: vi.fn<() => Promise<LlmConfig>>(),
   revealItemInDir: vi.fn<(path: string) => Promise<void>>(),
-  saveLlmConfig: vi.fn<(draft: LlmConfigDraft) => Promise<LlmConfig>>(),
 }));
 
 vi.mock("../../settingsClient", () => ({
   clearAudioReviewCache: mocks.clearAudioReviewCache,
-  dismissAsrModelMigration: mocks.dismissAsrModelMigration,
   getAudioReviewCacheUsage: mocks.getAudioReviewCacheUsage,
   getLlmConfig: mocks.getLlmConfig,
-  saveLlmConfig: mocks.saveLlmConfig,
 }));
 
 vi.mock("../../insightPreferencesClient", () => ({
@@ -79,10 +73,8 @@ function createHookHarness(): HookHarness {
 function createLlmConfig(overrides: Partial<LlmConfig> = {}): LlmConfig {
   return {
     outputDir: "D:/Locus/outputs",
-    asrModel: "iic/SenseVoiceSmall",
-    supportedAsrModels: ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+    asrModel: "iic/SenseVoiceSmall-onnx",
     configPath: "D:/Locus/app-data/app-settings.json",
-    asrModelMigrated: false,
     ...overrides,
   };
 }
@@ -157,12 +149,6 @@ async function createController(): Promise<{
   };
 }
 
-function createSubmitEvent(): Parameters<SettingsController["submitSettings"]>[0] {
-  return {
-    preventDefault: vi.fn(),
-  } as unknown as Parameters<SettingsController["submitSettings"]>[0];
-}
-
 describe("useSettingsController", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -216,60 +202,10 @@ describe("useSettingsController", () => {
     expect(mocks.getInsightPreferences).toHaveBeenCalledTimes(1);
     expect(controller.settingsOpen).toBe(true);
     expect(controller.settingsLoading).toBe(false);
-    expect(controller.settingsDraft).toEqual({
-      outputDir: config.outputDir,
-      asrModel: config.asrModel,
-    });
-    expect(controller.settingsSupportedAsrModels).toEqual(config.supportedAsrModels);
     expect(controller.settingsConfigPath).toBe(config.configPath);
     expect(controller.audioReviewCacheUsage).toEqual(audioCacheUsage);
     expect(controller.settingsInsightPreferences).toEqual(insightPreferences);
     expect(controller.settingsNotice).toEqual({ messageCode: "settings.notice.loadedAll" });
-  });
-
-  test("surfaces the one-time model migration notice and clears it on dismiss", async () => {
-    mockSettingsLoad({
-      config: createLlmConfig({
-        asrModel: "iic/SenseVoiceSmall-onnx",
-        asrModelMigrated: true,
-      }),
-    });
-    mocks.dismissAsrModelMigration.mockResolvedValueOnce(
-      createLlmConfig({ asrModel: "iic/SenseVoiceSmall-onnx", asrModelMigrated: false }),
-    );
-    const { render } = await createController();
-
-    let controller = render();
-    await controller.openSettings();
-    controller = render();
-    expect(controller.settingsAsrModelMigrated).toBe(true);
-
-    await controller.dismissAsrModelMigrationNotice();
-    controller = render();
-    expect(mocks.dismissAsrModelMigration).toHaveBeenCalledTimes(1);
-    expect(controller.settingsAsrModelMigrated).toBe(false);
-  });
-
-  test("keeps the migration notice visible when dismissing fails", async () => {
-    mockSettingsLoad({
-      config: createLlmConfig({
-        asrModel: "iic/SenseVoiceSmall-onnx",
-        asrModelMigrated: true,
-      }),
-    });
-    mocks.dismissAsrModelMigration.mockRejectedValueOnce(new Error("disk unavailable"));
-    const { render } = await createController();
-
-    let controller = render();
-    await controller.openSettings();
-    controller = render();
-
-    await controller.dismissAsrModelMigrationNotice();
-    controller = render();
-    expect(controller.settingsAsrModelMigrated).toBe(true);
-    expect(controller.settingsNotice).toEqual({
-      messageCode: "settings.notice.migrationDismissFailed",
-    });
   });
 
   test("keeps base settings available when insight preferences fail to load", async () => {
@@ -283,10 +219,7 @@ describe("useSettingsController", () => {
     controller = render();
 
     expect(controller.settingsLoading).toBe(false);
-    expect(controller.settingsDraft).toEqual({
-      outputDir: config.outputDir,
-      asrModel: config.asrModel,
-    });
+    expect(controller.settingsConfigPath).toBe(config.configPath);
     expect(controller.audioReviewCacheUsage).toEqual(audioCacheUsage);
     expect(controller.settingsInsightPreferences).toBeNull();
     expect(controller.settingsNotice).toEqual({
@@ -330,73 +263,6 @@ describe("useSettingsController", () => {
 
     expect(controller.settingsLoading).toBe(false);
     expect(controller.settingsNotice).toEqual({ messageCode: "settings.notice.loadFailed" });
-  });
-
-  test("uses the provided success notice when settings load succeeds", async () => {
-    mockSettingsLoad();
-    const { render } = await createController();
-
-    let controller = render();
-    const successNotice = uiMessage("settings.notice.saved");
-    await controller.loadSettings(successNotice);
-    controller = render();
-
-    expect(controller.settingsLoading).toBe(false);
-    expect(controller.settingsNotice).toEqual(successNotice);
-  });
-
-  test("saves draft settings and refreshes saved config metadata", async () => {
-    const savedConfig = createLlmConfig({
-      outputDir: "D:/Locus/new-output",
-      asrModel: "iic/SenseVoiceSmall-onnx",
-      supportedAsrModels: ["iic/SenseVoiceSmall-onnx"],
-      configPath: "D:/Locus/app-data/new-settings.json",
-    });
-    mocks.saveLlmConfig.mockResolvedValueOnce(savedConfig);
-    const { render } = await createController();
-
-    let controller = render();
-    controller.updateSettingsDraft("outputDir", savedConfig.outputDir);
-    controller.updateSettingsDraft("asrModel", savedConfig.asrModel);
-    controller = render();
-    const event = createSubmitEvent();
-
-    await controller.submitSettings(event);
-    controller = render();
-
-    expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    expect(mocks.saveLlmConfig).toHaveBeenCalledWith({
-      outputDir: savedConfig.outputDir,
-      asrModel: savedConfig.asrModel,
-    });
-    expect(controller.settingsSaving).toBe(false);
-    expect(controller.settingsDraft).toEqual({
-      outputDir: savedConfig.outputDir,
-      asrModel: savedConfig.asrModel,
-    });
-    expect(controller.settingsSupportedAsrModels).toEqual(savedConfig.supportedAsrModels);
-    expect(controller.settingsConfigPath).toBe(savedConfig.configPath);
-    expect(controller.settingsNotice).toEqual({ messageCode: "settings.notice.saved" });
-  });
-
-  test("surfaces save failures and resets saving state", async () => {
-    mocks.saveLlmConfig.mockRejectedValueOnce(new Error("disk full"));
-    const { render } = await createController();
-
-    let controller = render();
-    const event = createSubmitEvent();
-    const save = controller.submitSettings(event);
-    controller = render();
-    expect(controller.settingsSaving).toBe(true);
-
-    await save;
-    controller = render();
-
-    expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    expect(mocks.saveLlmConfig).toHaveBeenCalledTimes(1);
-    expect(controller.settingsSaving).toBe(false);
-    expect(controller.settingsNotice).toEqual({ messageCode: "settings.notice.saveFailed" });
-    expect(JSON.stringify(controller.settingsNotice)).not.toContain("disk full");
   });
 
   test("clears audio review cache and refreshes cache usage", async () => {

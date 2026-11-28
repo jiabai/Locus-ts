@@ -36,21 +36,10 @@ impl ProcessSupervisors {
         &self,
         paths: &RuntimePaths,
         data: &crate::data_storage::DataPaths,
-        import_component: bool,
-    ) -> Result<StorageValidationTerminalResult, String> {
-        self.run_storage_validation_for_component(paths, data, import_component, env!("CARGO_PKG_VERSION"))
-    }
-
-    pub(crate) fn run_storage_validation_for_component(
-        &self,
-        paths: &RuntimePaths,
-        data: &crate::data_storage::DataPaths,
-        import_component: bool,
-        component_version: &str,
     ) -> Result<StorageValidationTerminalResult, String> {
         let request = WorkerRunRequest {
             operation: WorkerOperation::StorageValidation,
-            command: command::build_storage_validation_for_component(paths, data, import_component, component_version)?,
+            command: command::build_storage_validation_command_spec(paths, data)?,
             progress: ProgressRoute::None,
         };
         match self.task.run(paths, request).map_err(|_| "StorageValidationFailed".to_string())? {
@@ -154,13 +143,7 @@ mod tests {
             resource_dir: root.join("resources"),
             user_data_dir: root.join("user-data"),
         };
-        let job = AsrModelDownloadJob::new(
-            "iic/SenseVoiceSmall-onnx".to_string(),
-            None,
-            None,
-            None,
-            None,
-        );
+        let job = AsrModelDownloadJob::new(crate::DEFAULT_ASR_MODEL.to_string());
 
         let request =
             prepare_asr_model_download_request(&paths, job, ProgressRoute::asr_model_download(()))

@@ -90,7 +90,7 @@ flowchart TB
 | 下载器 | worker 通过 Python 运行 `yt_dlp` 模块。 | 使用官方独立 yt-dlp 程序；它内置的 Python 是唯一获准的第三方例外。 |
 | 工作间 | 使用 Python `agent_runtime`。 | 使用 TypeScript 工作间：官方 MCP SDK 客户端、`SKILL.md` 技能、计划工具与自建工具循环；计费、取消与网页来源待验证。 |
 | 网页处理 | 系统 WebView 提取正文，Python worker 保存。 | 系统 WebView 继续提取正文，TypeScript worker 负责保存。 |
-| 本地数据与云端 | 音视频、文字稿和历史保存在本机；用户确认后按功能调用云端 LLM。 | 保持相同边界，保留旧任务读取和恢复能力。 |
+| 本地数据与云端 | 音视频、文字稿和历史保存在本机；用户确认后按功能调用云端 LLM。 | 本版任务可从本机读取和恢复，云端调用仍需用户确认。 |
 
 ## 运行与数据边界
 
@@ -98,7 +98,7 @@ flowchart TB
 - 用户提交已验证任务且所选模型缺失时才按需下载 ASR 模型；模型文件保存在当前数据根，安装包不内置 ASR 权重。现有 `<根>/models/onnx/` 缓存直接复用，沿用就绪标记、SHA-256 校验与原子提交。
 - 平台字幕满足现有条件时沿用字幕流程；需要本地识别时，归一化音频经 `Transcriber` 进入 ONNX 适配器，统一产出文字稿及分段。产物、任务清单和恢复记录由任务管理模块写入。
 - 工作间读取本地文字稿或网页正文，在用户确认后向 LLM 供应商发送对应功能所需内容。Locus 账号服务处理认证、额度和调用配置，不接收或保存用户的视频、音频、文字稿或工作间产物；草稿检索使用 AnySearch MCP。
-- 升级时，旧 PyTorch 选择迁移到 ONNX 并提示用户，旧模型文件、组件和任务保留；数据位置迁移及中断恢复仍须维护旧资产完整性。
+- 全新安装默认使用 ONNX。设置页显示唯一模型的就绪状态。任务或模型准备请求指定其他模型时返回错误。
 
 ## 运行期与宿主接线
 
@@ -304,9 +304,7 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
   stdin 失败退出 1 / 业务失败退出 0，与 Python 逐字段一致；三平台短链适配器
   （xhslink/b23.tv/v.douyin.com 展开引擎 + douyin 独立流程）也已落地，失败收敛 null 并
   保留直连错误，展开结果重过平台校验。
-- **不提供的模式**：`--download-runtime-component` 服务旧 PyTorch 运行时组件，新版本只提供 ONNX，
-  该模式不再注册；用户数据目录里已下载的旧组件保留。结构化诊断事件（`APP_DIAGNOSTIC`）的分类规则
-  也没有迁移，当前崩溃以明文堆栈写 stderr。
+- 结构化诊断事件（`APP_DIAGNOSTIC`）的分类规则尚待移植，当前崩溃以明文堆栈写入 stderr。
 
 ## AI 生成
 
@@ -496,7 +494,7 @@ identifySource(url)
 
 ## 待验证事项
 
-- 运行期采用安装包已锁定的 Deno `2.9.1`。2026-11-14 在 Windows x64 验证：`onnxruntime-node@1.29.0` 原生插件可加载，零张量数值与 8 条端到端文本与 Node 完全一致；启动参数为 `--allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env`（逐项去掉的失败码见「运行期与宿主接线」），`node_modules` 由 `deno.json` 的 `nodeModulesDir: "manual"` 解析；`deno compile` 单文件会回退到系统旧版 `onnxruntime.dll`，不使用。组装后的运行时 46.8 MB，已在 Windows x64 跑通整条本地媒体管线。macOS 的原生依赖待验证；`onnxruntime-node@1.29.0` 不提供 `darwin/x64`，macOS Intel 需另定版本策略。
+- 运行期采用安装包已锁定的 Deno `2.9.1`。2026-11-14 在 Windows x64 验证：`onnxruntime-node@1.29.0` 原生插件可加载，零张量数值与 8 条端到端文本与 Node 完全一致；启动参数为 `--allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env`（逐项去掉的失败码见「运行期与宿主接线」），`node_modules` 由 `deno.json` 的 `nodeModulesDir: "manual"` 解析；`deno compile` 单文件会回退到系统旧版 `onnxruntime.dll`，不使用。Windows x64 的原生模块目录同时携带 CPU 推理所需的五个 VC++ DLL。构建检查从随包 Deno 进程读取模块实际路径。macOS 的原生依赖待验证；`onnxruntime-node@1.29.0` 不提供 `darwin/x64`，macOS Intel 需另定版本策略。
 - `onnxruntime-node@1.29.0` 直接加载生产 `model_quant.onnx` 与 FSMN VAD ONNX。Python 与 Node 两侧的加载、推理、CTC 解码、ASR 前端、FSMN VAD 缓存传递、状态机、VAD 在线前端跨块特征与分段时间戳已逐项比对通过；端到端原型已跑通分段、切片与 `Transcript` 组装，文本存在前端浮点级差异，已按 CER 门槛与 Paraformer 独立参考在 8 条真实窗口实测通过（增量 `−0.159pp`，门槛 `0.5pp`）。ASR 接口与唯一适配器已落地在 `worker-ts/src/asr/`，门禁 `scripts/asr-verification/` 直接跑这套生产代码；三平台原生依赖打包仍待验证。
 - URL 下载器内核已落地在 `worker-ts/src/media/{ytdlp,subtitles,download-output,download}.ts`：命令参数、
   YouTube 判定与失败分类、字幕解析、产物定位与下载编排均有 Python 生产源码生成的跨语言基准；真实官方
@@ -525,9 +523,7 @@ identifySource(url)
   `--save-web-page-stdin` 与 `--retry-insights-stdin` 的网页来源分支经双向 CLI 冒烟
   （`work/interop/web-page-cli-smoke.mjs`：TS 保存 → Python 严格读回；Python 保存 → TS 重算摘要
   → Python 再读回，提示词按 `saved web article` 变体发送）。
-  存储校验探针（数据位置迁移的基线采集与核验）也已落地：独立脚本入口，组件状态矩阵与
-  就绪模型统计与 Python 探针逐字节一致（双向 CLI 冒烟），`--import-component` 按计划第 6 条
-  不再导入 PyTorch、如实按不可用收敛。
+  移动数据目录时，Rust 调用独立存储探针。探针 v2 使用模型清单和 SHA-256 校验 ONNX 缓存，仅返回 `schema_version` 与 `ready_models`。
   仍未开始：URL 下载器与平台解析、工作间的计费/取消验证（真实托管 checkout 的扣费边界）、
   宿主侧从 Python 切换到 TypeScript worker 的接线。
 - TypeScript 工作间的 MCP 检索客户端、技能与计划已用真实端点验证；仍须覆盖托管 checkout 与

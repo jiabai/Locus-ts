@@ -3,14 +3,12 @@ import {
   ASR_MODEL_DOWNLOAD_PROGRESS_EVENT,
   cancelAsrModelDownload,
   clearAudioReviewCache,
-  dismissAsrModelMigration,
   downloadAsrModel,
   getAudioReviewCacheUsage,
   getAsrModelStatus,
   getUiPreferences,
   getLlmConfig,
   saveUiPreferences,
-  saveLlmConfig,
   deleteLlmProvider,
   getLlmProviders,
   saveLlmProvider,
@@ -23,14 +21,14 @@ import {
 import { IpcProtocolError } from "./tauriIpcProtocol";
 
 describe("settings client", () => {
-  test("loads selected ASR model status from Tauri", async () => {
+  test("loads ONNX model status from Tauri", async () => {
     const calls: Array<{ command: string; args: unknown }> = [];
     const runner: SettingsCommandRunner = async (command, args) => {
       calls.push({ command, args });
       return {
         user_data_dir: "C:\\Users\\demo\\AppData\\Local\\Locus",
         default_output_dir: "C:\\Users\\demo\\AppData\\Local\\Locus\\outputs",
-        asr_model: "iic/SenseVoiceSmall",
+        asr_model: "iic/SenseVoiceSmall-onnx",
         asr_model_dir: "C:\\Users\\demo\\AppData\\Local\\Locus\\models",
         asr_model_available: false,
         asr_model_source: "modelscope",
@@ -48,7 +46,7 @@ describe("settings client", () => {
     expect(status).toEqual({
       userDataDir: "C:\\Users\\demo\\AppData\\Local\\Locus",
       defaultOutputDir: "C:\\Users\\demo\\AppData\\Local\\Locus\\outputs",
-      asrModel: "iic/SenseVoiceSmall",
+      asrModel: "iic/SenseVoiceSmall-onnx",
       asrModelDir: "C:\\Users\\demo\\AppData\\Local\\Locus\\models",
       asrModelAvailable: false,
       asrModelSource: "modelscope",
@@ -114,10 +112,8 @@ describe("settings client", () => {
       calls.push({ command, args });
       return {
         output_dir: "D:\\Locus\\outputs",
-        asr_model: "iic/SenseVoiceSmall",
-        supported_asr_models: ["iic/SenseVoiceSmall"],
+        asr_model: "iic/SenseVoiceSmall-onnx",
         config_path: "C:\\Users\\demo\\AppData\\Local\\Locus\\.env",
-        asr_model_migrated: true,
       };
     };
 
@@ -126,67 +122,9 @@ describe("settings client", () => {
     expect(calls).toEqual([{ command: "get_llm_config", args: {} }]);
     expect(config).toEqual({
       outputDir: "D:\\Locus\\outputs",
-      asrModel: "iic/SenseVoiceSmall",
-      supportedAsrModels: ["iic/SenseVoiceSmall"],
-      configPath: "C:\\Users\\demo\\AppData\\Local\\Locus\\.env",
-      asrModelMigrated: true,
-    });
-  });
-
-  test("saves app settings without LLM fields through Tauri", async () => {
-    const calls: Array<{ command: string; args: unknown }> = [];
-    const runner: SettingsCommandRunner = async (command, args) => {
-      calls.push({ command, args });
-      return {
-        output_dir: "D:\\Locus\\outputs",
-        asr_model: "iic/SenseVoiceSmall-onnx",
-        supported_asr_models: ["iic/SenseVoiceSmall"],
-        config_path: "C:\\Users\\demo\\AppData\\Local\\Locus\\.env",
-        asr_model_migrated: false,
-      };
-    };
-
-    const config = await saveLlmConfig(
-      {
-        outputDir: "D:\\Locus\\outputs",
-        asrModel: "iic/SenseVoiceSmall-onnx",
-      },
-      runner,
-    );
-
-    expect(calls).toEqual([
-      {
-        command: "save_llm_config",
-        args: {
-          config: {
-            asr_model: "iic/SenseVoiceSmall-onnx",
-          },
-        },
-      },
-    ]);
-    expect(config).toMatchObject({
-      outputDir: "D:\\Locus\\outputs",
+      asrModel: "iic/SenseVoiceSmall-onnx",
       configPath: "C:\\Users\\demo\\AppData\\Local\\Locus\\.env",
     });
-  });
-
-  test("dismisses the model migration notice through Tauri", async () => {
-    const calls: Array<{ command: string; args: unknown }> = [];
-    const runner: SettingsCommandRunner = async (command, args) => {
-      calls.push({ command, args });
-      return {
-        output_dir: "",
-        asr_model: "iic/SenseVoiceSmall-onnx",
-        supported_asr_models: [],
-        config_path: "C:\\Users\\demo\\AppData\\Local\\Locus\\.env",
-        asr_model_migrated: false,
-      };
-    };
-
-    const config = await dismissAsrModelMigration(runner);
-
-    expect(calls).toEqual([{ command: "dismiss_asr_model_migration", args: {} }]);
-    expect(config.asrModelMigrated).toBe(false);
   });
 
   test("loads and clears audio review cache usage through Tauri", async () => {
@@ -220,30 +158,13 @@ describe("settings client", () => {
     ]);
   });
 
-  test("rejects malformed runtime settings and model arrays", async () => {
+  test("rejects unsupported ASR models in runtime settings", async () => {
     await expect(
       getLlmConfig(async () => ({
         output_dir: "D:\\Locus\\outputs",
-        asr_model: "iic/SenseVoiceSmall",
-        supported_asr_models: ["iic/SenseVoiceSmall", 42],
+        asr_model: "unsupported-model",
         config_path: "C:\\Users\\private\\Locus\\.env",
-        asr_model_migrated: false,
       })),
-    ).rejects.toEqual(
-      new IpcProtocolError("SETTINGS_IPC_RESPONSE_INVALID"),
-    );
-    await expect(
-      saveLlmConfig(
-        { outputDir: "", asrModel: "iic/SenseVoiceSmall" },
-        async () => ({
-          output_dir: "",
-          asr_model: "iic/SenseVoiceSmall",
-          supported_asr_models: [],
-          config_path: "C:\\Users\\private\\Locus\\.env",
-          asr_model_migrated: false,
-          unexpected: true,
-        }),
-      ),
     ).rejects.toEqual(
       new IpcProtocolError("SETTINGS_IPC_RESPONSE_INVALID"),
     );
@@ -258,18 +179,20 @@ describe("settings client", () => {
     ).rejects.toEqual(
       new IpcProtocolError("SETTINGS_IPC_RESPONSE_INVALID"),
     );
-    await expect(
-      getAsrModelStatus(async () => ({
-        user_data_dir: "C:\\Users\\private\\Locus",
-        default_output_dir: "C:\\Users\\private\\Locus\\outputs",
-        asr_model: "iic/SenseVoiceSmall",
-        asr_model_dir: "C:\\Users\\private\\Locus\\models",
-        asr_model_available: "false",
-        asr_model_source: "modelscope",
-      })),
-    ).rejects.toEqual(
-      new IpcProtocolError("SETTINGS_IPC_RESPONSE_INVALID"),
-    );
+    for (const invalidStatus of [
+      { asr_model_available: "false", asr_model_source: "modelscope" },
+      { asr_model_available: false, asr_model_source: "unknown-source" },
+    ]) {
+      await expect(
+        getAsrModelStatus(async () => ({
+          user_data_dir: "C:\\Users\\private\\Locus",
+          default_output_dir: "C:\\Users\\private\\Locus\\outputs",
+          asr_model: "iic/SenseVoiceSmall-onnx",
+          asr_model_dir: "C:\\Users\\private\\Locus\\models",
+          ...invalidStatus,
+        })),
+      ).rejects.toEqual(new IpcProtocolError("SETTINGS_IPC_RESPONSE_INVALID"));
+    }
   });
 
   test("maps Tauri errors to settings errors", async () => {
@@ -277,7 +200,7 @@ describe("settings client", () => {
       throw new Error("Unsupported ASR model");
     };
 
-    await expect(saveLlmConfig({ outputDir: "", asrModel: "iic/SenseVoiceSmall" }, runner)).rejects.toThrow(
+    await expect(getLlmConfig(runner)).rejects.toThrow(
       "Unsupported ASR model",
     );
   });

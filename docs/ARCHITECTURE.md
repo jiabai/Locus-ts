@@ -1313,39 +1313,19 @@ TypeScript worker 的目标架构见 `docs/design-docs/2026-11-13-typescript-wor
 - Worker startup keeps legacy top-level `iic/...` readable for upgrade compatibility, but normalizes it to the canonical layout before real ASR loading.
 - Automatic cleanup is limited to Locus's known SenseVoice/VAD legacy directories and stale `._____temp` folders without `model.pt`.
 
-## 2026-07-27 Selectable ASR Models and On-Demand Download
+## Local ASR and On-Demand Download
 
 - Desktop startup reads local settings and descriptor-private readiness only; it must not start a
   model download. The installer contains no ASR weights.
-- `iic/SenseVoiceSmall-onnx` is the default model: its runtime ships in the installer, so a fresh
-  install transcribes without downloading the PyTorch component. `iic/SenseVoiceSmall` remains the
-  PyTorch compatibility path and requires the on-demand runtime component. The ONNX descriptor uses
-  a separate ONNX cache and only official ModelScope
-  SenseVoiceSmall-ONNX plus ONNX VAD sources.
+- Fresh settings use `iic/SenseVoiceSmall-onnx`. Task requests and model downloads validate that model ID before starting. The storage probe reports verified ONNX caches using schema version 2.
 - Source/account validation precedes model validation and task creation. The validated
   `asr_model` is frozen into the existing request and task metadata; a missing selection starts
   only the separate model-download lane and retains no task artifacts.
 - A verified download is atomically promoted to its descriptor-private ready cache, revalidated,
   and automatically resumes the held URL/local-media intent. Failed, cancelled, corrupt, or
   offline installs create no task and never fall back to a different model.
-- Rust owns descriptor validation, source-intent retention, and download-lane lifecycle. Python
-  owns official-source acquisition, cache validation, and direct local runtime loading. The ONNX
-  runtime uses `funasr_onnx` directly; it does not use `funasr.AutoModel` or auto-export.
-
-## 2026-10-22 Settings Schema Migration and Migration Notice
-
-- Local settings carry `APP_SETTINGS_SCHEMA_VERSION`. The first read of a file without the
-  current version rewrites `APP_ASR_MODEL` to the ONNX default and stamps the version, so the
-  rewrite happens once. A later explicit PyTorch selection is preserved because the version
-  already matches.
-- When the rewritten value was still the old PyTorch template default, the migration also writes
-  `APP_ASR_MODEL_MIGRATION=1`. A file that already held the ONNX model gets no marker, so the
-  notice only appears for users whose selection actually changed.
-- `get_llm_config` returns `asr_model_migrated` from that marker. The settings sheet renders a
-  one-time notice explaining why the default changed and how to switch back; it does not block
-  the form.
-- `dismiss_asr_model_migration` deletes only the marker, so dismissing never writes an unsaved
-  draft. Saving the settings through `save_llm_config` also clears it.
+- Rust validates the requested model and supervises model preparation. The TypeScript worker
+  downloads the official assets, validates the cache and loads the model with `onnxruntime-node`.
 
 ## 2026-06-21 Account and Billing Boundary
 
@@ -1487,7 +1467,7 @@ graph LR
 - `ruff.toml`：Python worker 初始 lint 约束。
 - `pyproject.toml`：Python worker 项目元数据和 `uv` 依赖入口（初始化后维护）。
 - `app/src/workflow.ts`：前端工作流状态模型。
-- `app/src/settingsClient.ts`：ASR 设置与固定 `.env` 路径；旧输出字段只读兼容，普通保存不写目录。
+- `app/src/settingsClient.ts` 读取本地配置路径、输出目录与固定转写模型。
 - `app/src/dataStorageClient.ts`、`dataStorageProtocol.ts`、`features/dataStorage/`：严格位置 DTO、启动恢复、设置行、迁移进度和未保存会话保护。
 - `app/src/historyClient.ts`：前端历史记录读取 client（Tauri invoke 包装）。
 - `app/src-tauri/src/worker_runtime/command.rs`：固定 worker invocation、受限 stdin payload 与配置根/当前数据快照环境构造。

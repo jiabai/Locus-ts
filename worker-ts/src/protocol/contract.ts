@@ -3,11 +3,13 @@
 // 全部来自 `contracts/desktop-worker-contract.json` 与 `worker/worker_core/desktop_contract.py`：
 // 前缀、契约版本、环境变量名、stdin 上限。宿主按前缀分流 stderr，按单行 JSON 读 stdout，
 // 任何一处改动都必须先改契约再改这里。
+import {SUPPORTED_ASR_MODELS} from '../asr/types.ts';
+
 export const PROGRESS_EVENT_PREFIX = 'APP_PROGRESS ';
 export const MODEL_DOWNLOAD_EVENT_PREFIX = 'APP_MODEL_DOWNLOAD ';
 export const DIAGNOSTIC_EVENT_PREFIX = 'APP_DIAGNOSTIC ';
 
-export const DESKTOP_WORKER_CONTRACT_VERSION = 12;
+export const DESKTOP_WORKER_CONTRACT_VERSION = 13;
 export const LOCAL_MEDIA_CONTRACT_VERSION = 4;
 export const PROCESS_VIDEO_CONTRACT_VERSION = 3;
 
@@ -30,10 +32,7 @@ export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
 ]);
 
 /** 契约 `localMedia.workerRequest.asr_model` 的闭集。 */
-export const DESKTOP_ASR_MODELS: ReadonlySet<string> = new Set([
-  'iic/SenseVoiceSmall',
-  'iic/SenseVoiceSmall-onnx',
-]);
+export const DESKTOP_ASR_MODELS: ReadonlySet<string> = new Set(SUPPORTED_ASR_MODELS);
 
 /** 错误码要能安全地进日志与界面：`^[A-Z][A-Z0-9_]{0,63}$`。 */
 const SAFE_ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;

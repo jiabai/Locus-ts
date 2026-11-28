@@ -99,6 +99,7 @@ async function probePlayAddrCandidates(
   if (typeof uri !== 'string' || uri.trim() === '') return [];
 
   const candidates: DouyinStreamCandidate[] = [];
+  let sawRateLimit = false;
   for (const quality of PLAY_QUALITIES) {
     const probeUrl = buildPlayUrl(uri, quality);
     const probeHeaders = publicHeaders({Range: 'bytes=0-1'});
@@ -107,6 +108,10 @@ async function probePlayAddrCandidates(
       response = await httpClient.get(probeUrl, probeHeaders, timeoutSeconds);
     } catch {
       // 探测失败只说明这一档不可用，不影响其它档位。
+      continue;
+    }
+    if (response.status === 429) {
+      sawRateLimit = true;
       continue;
     }
     const sizeBytes = parseContentRangeTotal(headerOf(response.headers, 'Content-Range'));
@@ -120,6 +125,12 @@ async function probePlayAddrCandidates(
       sizeBytes,
       headers: publicHeaders(),
     });
+  }
+  if (candidates.length === 0 && sawRateLimit) {
+    throw new DouyinFallbackError(
+      'DOUYIN_RATE_LIMITED',
+      'Douyin rate limited the video stream probe.',
+    );
   }
   return candidates;
 }

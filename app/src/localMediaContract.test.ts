@@ -91,6 +91,7 @@ describe("local media frontend-safe contract", () => {
       {},
       { selectionToken: 42 },
       { selectionToken: sensitiveToken },
+      { selectionToken: SELECTION_TOKEN, asrModel: "unsupported-model" },
       { selectionToken: SELECTION_TOKEN, extra: true },
       {
         selectionToken: SELECTION_TOKEN,

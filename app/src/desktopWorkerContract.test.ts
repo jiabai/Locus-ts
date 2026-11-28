@@ -199,10 +199,10 @@ function loadContract(): DesktopWorkerContract {
 }
 
 describe("desktop/worker contract", () => {
-  test("uses strict desktop contract v12 while preserving request versions", () => {
+  test("uses strict desktop contract v13 while preserving request versions", () => {
     const contract = loadContract();
 
-    expect(contract.contractVersion).toBe(12);
+    expect(contract.contractVersion).toBe(13);
     expect(contract.processVideo.workerRequest.properties.contract_version.const).toBe(3);
     expect(contract.localMedia.workerRequest.properties.contract_version).toEqual({ const: 4 });
     expect(contract.events.workerDiagnosticPrefix).toBe("APP_DIAGNOSTIC ");
@@ -225,7 +225,7 @@ describe("desktop/worker contract", () => {
     };
     visit(contract);
 
-    expect(contract.contractVersion).toBe(12);
+    expect(contract.contractVersion).toBe(13);
     expect(contract.processVideo.workerRequest.properties.contract_version.const).toBe(3);
     expect(contract.localMedia.workerRequest.properties.contract_version).toEqual({ const: 4 });
     expect(contract.processVideo.ipcRequest.required).toEqual(["url", "asrModel"]);
@@ -336,7 +336,7 @@ describe("desktop/worker contract", () => {
         selectionToken: { type: "string", format: "uuid" },
         asrModel: {
           type: "string",
-          enum: ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+          enum: ["iic/SenseVoiceSmall-onnx"],
         },
       },
       additionalProperties: false,
@@ -359,7 +359,7 @@ describe("desktop/worker contract", () => {
         source_extension: { type: "string", enum: allExtensions },
         asr_model: {
           type: "string",
-          enum: ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+          enum: ["iic/SenseVoiceSmall-onnx"],
         },
       },
       additionalProperties: false,
@@ -564,7 +564,7 @@ describe("desktop/worker contract", () => {
           url: { type: "string", minLength: 1 },
           asrModel: {
             type: "string",
-            enum: ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+            enum: ["iic/SenseVoiceSmall-onnx"],
           },
         },
         additionalProperties: false,
@@ -577,7 +577,7 @@ describe("desktop/worker contract", () => {
           url: { type: "string", minLength: 1 },
           asr_model: {
             type: "string",
-            enum: ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+            enum: ["iic/SenseVoiceSmall-onnx"],
           },
         },
         additionalProperties: false,
@@ -821,7 +821,6 @@ describe("desktop/worker contract", () => {
           type: "string",
           enum: [
             "iic/SenseVoiceSmall",
-            "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch",
             "iic/SenseVoiceSmall-onnx",
             "iic/speech_fsmn_vad_zh-cn-16k-common-onnx",
           ],
@@ -860,7 +859,7 @@ describe("desktop/worker contract", () => {
     const currentFile = progress.asrModelDownload.fieldSchemas.current_file;
     const currentFilePattern = new RegExp(currentFile.pattern);
     for (const valid of [
-      "model.pt",
+      "model_quant.onnx",
       ".gitattributes",
       "configuration.json",
       "MODEL_VERSION.txt",
@@ -874,15 +873,15 @@ describe("desktop/worker contract", () => {
       "..",
       "dir/file",
       "dir\\file",
-      "C:model.pt",
-      "model.pt:stream",
+      "C:model.onnx",
+      "model.onnx:stream",
       "bad\u0000name",
-      "model\u00a0file.pt",
-      "model\u0600file.pt",
-      "model\u{1d173}file.pt",
-      "model\u{e0001}file.pt",
-      "model.pt.",
-      "model.pt ",
+      "model\u00a0file.onnx",
+      "model\u0600file.onnx",
+      "model\u{1d173}file.onnx",
+      "model\u{e0001}file.onnx",
+      "model.onnx.",
+      "model.onnx ",
     ]) {
       expect(currentFilePattern.test(invalid)).toBe(false);
     }

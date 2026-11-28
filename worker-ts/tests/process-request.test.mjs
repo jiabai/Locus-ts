@@ -29,17 +29,21 @@ function attempt(payload) {
   }
 }
 
-test('constants match the python request contract', () => {
+test('v13 retains the Python URL request fields, version and failure text', () => {
   assert.deepEqual(GOLDEN.fields, ['asr_model', 'contract_version', 'url']);
   assert.equal(GOLDEN.contract_version, PROCESS_VIDEO_CONTRACT_VERSION);
   assert.equal(GOLDEN.message, INVALID_PROCESS_PAYLOAD_MESSAGE);
-  assert.deepEqual(GOLDEN.models, [...DESKTOP_ASR_MODELS].sort());
+  assert.deepEqual([...DESKTOP_ASR_MODELS], ['iic/SenseVoiceSmall-onnx']);
+  assert.deepEqual(GOLDEN.models, ['iic/SenseVoiceSmall', ...DESKTOP_ASR_MODELS]);
 });
 
-test('every golden case matches the python decision and normalized url', () => {
+test('v13 rejects retired model requests and preserves every other Python decision', () => {
   assert.ok(GOLDEN.cases.length >= 30, 'golden 数量不足');
   for (const {label, payload, result} of GOLDEN.cases) {
-    assert.deepEqual(attempt(payload), result, `判定不一致：${label}`);
+    const expected = result.ok && result.asr_model === 'iic/SenseVoiceSmall'
+      ? {ok: false, error: GOLDEN.message}
+      : result;
+    assert.deepEqual(attempt(payload), expected, label);
   }
 });
 

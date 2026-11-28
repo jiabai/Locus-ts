@@ -161,12 +161,20 @@ test("the extension sets match the contract's extensionsByKind", async () => {
 
   assert.deepEqual(parseSet("VIDEO_EXTENSIONS"), [...contract.localMedia.extensionsByKind.video].sort());
   assert.deepEqual(parseSet("AUDIO_EXTENSIONS"), [...contract.localMedia.extensionsByKind.audio].sort());
+});
 
-  const modelBlock = source.match(/export const DESKTOP_ASR_MODELS: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/)?.[1];
-  assert.ok(modelBlock, "contract.ts 缺少 DESKTOP_ASR_MODELS");
-  const models = [...modelBlock.matchAll(/'([^']+)'/g)].map((match) => match[1]).sort();
-  const request = contract.localMedia.workerRequest.properties.asr_model.enum;
-  assert.deepEqual(models, [...request].sort(), "模型闭集必须与契约一致");
+test("desktop requests and model download results use the production worker's model set", async () => {
+  const {DESKTOP_ASR_MODELS} = await import("../../worker-ts/src/protocol/contract.ts");
+  const contract = await readJson("contracts", "desktop-worker-contract.json");
+  const models = [...DESKTOP_ASR_MODELS];
+  for (const mode of [contract.processVideo, contract.localMedia]) {
+    assert.deepEqual(mode.ipcRequest.properties.asrModel.enum, models);
+    assert.deepEqual(mode.workerRequest.properties.asr_model.enum, models);
+  }
+  const success = contract.terminalResults.schemas.modelDownload.oneOf.find(
+    (entry) => entry.properties.status.const === "completed",
+  );
+  assert.deepEqual(success.properties.model.enum, models);
 });
 
 test("the cli registers only the modes implemented in this package", async () => {

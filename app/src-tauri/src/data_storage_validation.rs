@@ -1,6 +1,6 @@
 use crate::data_storage::DataPaths;
 use crate::{ProcessSupervisors, RuntimePaths};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -9,37 +9,19 @@ use std::path::PathBuf;
 pub(crate) struct StorageValidationBaseline {
     schema_version: u8,
     ready_models: Vec<String>,
-    component_state: String,
-    #[serde(deserialize_with = "required_fingerprint")]
-    component_fingerprint: Option<String>,
-    component_version: String,
     supported_task_ids: Vec<String>,
     collections: crate::collections::CollectionsView,
-    ready_components: Vec<ReadyComponent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ready_web_engine: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ReadyComponent { version: String, fingerprint: String }
-
-fn required_fingerprint<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    Option::<String>::deserialize(deserializer)
+pub(crate) fn valid_stored_models(models: &[String]) -> bool {
+    models.is_empty() || matches!(models, [model] if model == crate::DEFAULT_ASR_MODEL)
 }
 
 impl StorageValidationBaseline {
     fn validate(&self) -> Result<(), String> {
-        if self.schema_version != 1
-            || self.ready_models.len() > 2
-            || self.ready_models.iter().any(|value| !crate::SUPPORTED_ASR_MODELS.contains(&value.as_str()))
-            || self.ready_models.iter().collect::<std::collections::HashSet<_>>().len() != self.ready_models.len()
-            || !["ready", "missing", "stale", "ungated", "unavailable"].contains(&self.component_state.as_str())
-            || self.component_fingerprint.as_ref().is_some_and(|value| value.trim().is_empty() || value.len() > 256)
-            || self.component_state == "ready" && self.component_fingerprint.is_none()
-            || self.component_version.trim().is_empty()
-            || self.component_version.len() > 80
-        {
+        if self.schema_version != 2 || !valid_stored_models(&self.ready_models) {
             return Err("ControlInvalid".to_string());
         }
         if self.supported_task_ids.windows(2).any(|pair| pair[0] >= pair[1]) {
@@ -47,13 +29,6 @@ impl StorageValidationBaseline {
         }
         crate::collections::validate_storage_snapshot(&self.collections)
             .map_err(|_| "ControlInvalid".to_string())?;
-        if self.ready_components.len() > 256
-            || self.ready_components.windows(2).any(|pair| pair[0].version >= pair[1].version)
-            || self.ready_components.iter().any(|component| component.version.is_empty()
-                || component.version.len() > 80 || matches!(component.version.as_str(), "." | "..")
-                || !component.version.chars().all(|value| value.is_ascii_alphanumeric() || matches!(value, '.' | '-' | '+'))
-                || component.fingerprint.trim().is_empty() || component.fingerprint.len() > 256)
-        { return Err("ControlInvalid".into()); }
         if self.ready_web_engine.as_ref().is_some_and(|value| value.is_empty() || value.len() > 160
             || !value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.')))
         { return Err("ControlInvalid".into()); }
@@ -76,71 +51,21 @@ pub(crate) fn capture_for_sources(
     let supported_task_ids = supported_tasks_from_roots(&roots)?;
     let collections = crate::collections::read_for_storage_validation(&data.collections_path)
         .map_err(|_| "VerificationFailed".to_string())?;
-    let inspected = inspect_with_cancellation(paths, data, supervisors, false, env!("CARGO_PKG_VERSION"), should_cancel)?;
-    let component_state = if inspected.component_state == "ready" {
-        match inspect_with_cancellation(paths, data, supervisors, true, env!("CARGO_PKG_VERSION"), should_cancel) {
-            Ok(imported) if imported.component_imported && imported.component_fingerprint == inspected.component_fingerprint => "ready".to_string(),
-            _ => "unavailable".to_string(),
-        }
-    } else {
-        inspected.component_state
-    };
     check_cancel(should_cancel)?;
-    let mut ready_components = Vec::new();
-    let component_root = data.runtime_root.join("pytorch");
-    if component_root.try_exists().map_err(|_| "VerificationFailed".to_string())? {
-        let mut versions = std::fs::read_dir(&component_root).map_err(|_| "VerificationFailed".to_string())?
-            .map(|entry| entry.map_err(|_| "VerificationFailed".to_string())).collect::<Result<Vec<_>, _>>()?;
-        if versions.len() > 256 { return Err("ControlLimit".into()); }
-        versions.sort_by_key(|entry| entry.file_name());
-        for version in versions {
-            check_cancel(should_cancel)?;
-            if !version.file_type().map_err(|_| "VerificationFailed".to_string())?.is_dir() { continue; }
-            let name = version.file_name().into_string().map_err(|_| "VerificationFailed".to_string())?;
-            if name.is_empty() || name.len() > 80 || matches!(name.as_str(), "." | "..")
-                || !name.chars().all(|value| value.is_ascii_alphanumeric() || matches!(value, '.' | '-' | '+')) { continue; }
-            let _directory = crate::safe_filesystem::open_directory(&version.path()).map_err(|_| "VerificationFailed".to_string())?;
-            let status = inspect_with_cancellation(paths, data, supervisors, false, &name, should_cancel)?;
-            if status.component_state != "ready" { continue; }
-            if let Ok(imported) = inspect_with_cancellation(paths, data, supervisors, true, &name, should_cancel) {
-                if imported.component_imported && imported.component_fingerprint == status.component_fingerprint {
-                    ready_components.push(ReadyComponent { version: name, fingerprint: imported.component_fingerprint.ok_or("VerificationFailed")? });
-                }
-            }
-            check_cancel(should_cancel)?;
-        }
-    }
+    let inspected = supervisors.run_storage_validation(paths, data);
     check_cancel(should_cancel)?;
     if crate::web_page::recovery_required(paths) { return Err("TaskRecoveryFailed".into()); }
     Ok(StorageValidationBaseline {
-        schema_version: 1,
-        ready_models: inspected.ready_models,
-        component_state,
-        component_fingerprint: inspected.component_fingerprint,
-        component_version: env!("CARGO_PKG_VERSION").to_string(),
+        schema_version: 2,
+        ready_models: inspected?.ready_models,
         supported_task_ids,
         collections,
-        ready_components,
         ready_web_engine: None,
     })
 }
 
 fn check_cancel(should_cancel: &dyn Fn() -> bool) -> Result<(), String> {
     if should_cancel() { Err("Cancelled".into()) } else { Ok(()) }
-}
-
-fn inspect_with_cancellation(
-    paths: &RuntimePaths,
-    data: &DataPaths,
-    supervisors: &ProcessSupervisors,
-    import_component: bool,
-    version: &str,
-    should_cancel: &dyn Fn() -> bool,
-) -> Result<crate::worker_runtime::StorageValidationTerminalResult, String> {
-    check_cancel(should_cancel)?;
-    let result = supervisors.run_storage_validation_for_component(paths, data, import_component, version);
-    check_cancel(should_cancel)?;
-    result
 }
 
 pub(crate) fn verify(
@@ -152,19 +77,9 @@ pub(crate) fn verify(
     baseline.validate()?;
     crate::web_page::recover_workspaces(paths).map_err(|_| "VerificationFailed".to_string())?;
     verify_library(data, baseline)?;
-    let import_component = baseline.component_state == "ready"
-        && baseline.component_version == env!("CARGO_PKG_VERSION");
-    let inspected = supervisors.run_storage_validation(paths, data, import_component)?;
-    if baseline.ready_models.iter().any(|model| !inspected.ready_models.contains(model))
-        || import_component && (!inspected.component_imported || inspected.component_fingerprint != baseline.component_fingerprint)
-    {
+    let inspected = supervisors.run_storage_validation(paths, data)?;
+    if baseline.ready_models.iter().any(|model| !inspected.ready_models.contains(model)) {
         return Err("VerificationFailed".to_string());
-    }
-    for component in &baseline.ready_components {
-        let imported = supervisors.run_storage_validation_for_component(paths, data, true, &component.version)?;
-        if !imported.component_imported || imported.component_fingerprint.as_deref() != Some(component.fingerprint.as_str()) {
-            return Err("VerificationFailed".into());
-        }
     }
     Ok(())
 }
@@ -244,9 +159,7 @@ mod tests {
         let content = serde_json::to_vec(&collection).unwrap();
         std::fs::write(&collection_path, &content).unwrap();
         let baseline = StorageValidationBaseline {
-            schema_version: 1, ready_models: vec![], component_state: "ungated".into(), component_fingerprint: None,
-            component_version: env!("CARGO_PKG_VERSION").into(), supported_task_ids: vec![], collections: collection,
-            ready_components: vec![],
+            schema_version: 2, ready_models: vec![], supported_task_ids: vec![], collections: collection,
             ready_web_engine: None,
         };
         let data = DataPaths { data_root: root.clone(), output_root: root.join("outputs"), cache_root: root.join("cache"), models_root: root.join("models"), runtime_root: root.join("runtime"), collections_path: collection_path.clone() };
@@ -259,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "需要预构建的真实 Python，以生产核验器完成笔记业务迁移验收"]
+    #[ignore = "需要随包 Deno worker，以生产核验器完成笔记迁移验收"]
     fn supported_notes_titles_sidecars_originals_and_collections_roundtrip() {
         use crate::task_manifest::{SupportedTask, TaskArtifact, TaskArtifactMutation, NoteTitle, NoteTitleStatus};
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../build/data-storage-acceptance")
@@ -370,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "需要隔离目录中的真实公开模型/组件副本及预构建 Python"]
+    #[ignore = "需要隔离目录中的 ONNX 模型缓存与随包 Deno worker"]
     fn real_public_model_library_migrates_and_reopens_with_validated_baseline() {
         let root = PathBuf::from(std::env::var_os("APP_STORAGE_ACCEPTANCE_ROOT").expect("isolated acceptance root")).canonicalize().unwrap();
         let allowed = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../build/data-storage-acceptance").canonicalize().unwrap();
@@ -440,7 +353,7 @@ mod tests {
         assert!(!config.join(".env").exists());
         assert!(!target.join(".env").exists());
         assert!(config.join("models/onnx").is_dir());
-        assert!(target.join("runtime/pytorch/0.4.2/site-packages").is_dir());
+        assert!(target.join("models/onnx").is_dir());
         let audio = root.join("zh_16k.wav");
         let request = crate::local_media_contract::serialize_process_local_media_worker_request(
             &audio, crate::local_media_contract::LocalMediaKind::Audio,
@@ -465,34 +378,29 @@ mod tests {
     #[test]
     fn durable_baseline_rejects_incomplete_or_incoherent_records() {
         let valid = serde_json::json!({
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "readyModels": [],
-            "componentState": "missing",
-            "componentFingerprint": null,
-            "componentVersion": "0.4.3",
             "supportedTaskIds": [],
-            "collections": {"schemaVersion":1,"collections":[]},
-            "readyComponents": []
+            "collections": {"schemaVersion":1,"collections":[]}
         });
         let baseline: StorageValidationBaseline = serde_json::from_value(valid.clone()).unwrap();
         assert!(baseline.validate().is_ok());
         assert!(serde_json::to_value(&baseline).unwrap().get("readyWebEngine").is_none());
-        let mut legacy = valid.clone();
-        legacy["readyWebEngine"] = serde_json::json!("chromium-141.0.7390.37-playwright-1.56.1");
-        let legacy_baseline: StorageValidationBaseline = serde_json::from_value(legacy.clone()).unwrap();
-        assert!(legacy_baseline.validate().is_ok());
-        assert_eq!(serde_json::to_value(legacy_baseline).unwrap(), legacy);
-        for field in ["schemaVersion", "readyModels", "componentState", "componentFingerprint", "componentVersion", "supportedTaskIds", "collections", "readyComponents"] {
+        let mut ready = valid.clone();
+        ready["readyModels"] = serde_json::json!([crate::DEFAULT_ASR_MODEL]);
+        ready["readyWebEngine"] = serde_json::json!("chromium-141.0.7390.37-playwright-1.56.1");
+        let ready_baseline: StorageValidationBaseline = serde_json::from_value(ready.clone()).unwrap();
+        assert!(ready_baseline.validate().is_ok());
+        assert_eq!(serde_json::to_value(ready_baseline).unwrap(), ready);
+        for field in ["schemaVersion", "readyModels", "supportedTaskIds", "collections"] {
             let mut record = valid.clone();
             record.as_object_mut().unwrap().remove(field);
             assert!(serde_json::from_value::<StorageValidationBaseline>(record).is_err());
         }
         for (field, value) in [
-            ("schemaVersion", serde_json::json!(2)),
-            ("readyModels", serde_json::json!(["iic/SenseVoiceSmall", "iic/SenseVoiceSmall"])),
-            ("componentState", serde_json::json!("ready")),
-            ("componentFingerprint", serde_json::json!(" ")),
-            ("componentVersion", serde_json::json!("")),
+            ("schemaVersion", serde_json::json!(1)),
+            ("readyModels", serde_json::json!([crate::DEFAULT_ASR_MODEL, crate::DEFAULT_ASR_MODEL])),
+            ("readyModels", serde_json::json!(["unknown-model"])),
             ("readyWebEngine", serde_json::json!("../outside")),
         ] {
             let mut record = valid.clone();

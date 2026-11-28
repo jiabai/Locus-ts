@@ -14,7 +14,7 @@ fn progress_protocols_validate_before_routing_and_drop_invalid_payloads() {
     );
     let model = inspect_progress_line(
         ProgressProtocol::AsrModelDownload,
-        r#"APP_MODEL_DOWNLOAD {"status":"started","progress":0,"message_code":"model.download.preparing","message_args":{"model":"iic/SenseVoiceSmall"}}"#,
+        r#"APP_MODEL_DOWNLOAD {"status":"started","progress":0,"message_code":"model.download.preparing","message_args":{"model":"iic/SenseVoiceSmall-onnx"}}"#,
     );
     let invalid = inspect_progress_line(
         ProgressProtocol::Worker,

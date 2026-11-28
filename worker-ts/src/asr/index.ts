@@ -2,7 +2,6 @@
 // `Transcriber` / `Transcript` / `ASRError`，不接触具体模型或运行时。
 export {
   SUPPORTED_ASR_MODELS,
-  LEGACY_ASR_MODELS,
   DEFAULT_ASR_LANGUAGE,
   assertSupportedModel,
 } from './types.ts';

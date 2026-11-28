@@ -16,7 +16,7 @@
 
 ## Desktop Runtime, Packaging & Distribution
 
-- `2026-11-13-worker-typescript-rewrite.md` — 自有 worker 从 Python 换成 TypeScript，只实现当前 SenseVoice ONNX 模型，并以稳定接口支持后续模型接入；旧 PyTorch 设置迁移到 ONNX，保留旧任务与数据。保留工作间、网页笔记和安全边界；官方独立 yt-dlp 内置 Python 获准作为唯一第三方例外，验收全程自动化。
+- `2026-11-13-worker-typescript-rewrite.md` — 自有 worker 从 Python 换成 TypeScript，只实现当前 SenseVoice ONNX 模型，并以稳定接口支持后续模型接入；全新安装默认使用 ONNX，显式指定其他模型时返回错误。保留工作间、网页笔记和安全边界；官方独立 yt-dlp 内置 Python 获准作为唯一第三方例外，验收全程自动化。
 
 - `2026-11-09-project-rename-locus.md` — 改名为 Locus 并去品牌化命名：`worker_core` → `worker_core`、`APP_*` → `APP_*`、`pro.8xf.app` → `pro.8xf.app`、磁盘契约与日志去掉品牌；品牌名收敛为三处常量，文案用 `{{product}}` 占位。域名、仓库与部署目录另按运维动作处理。
 

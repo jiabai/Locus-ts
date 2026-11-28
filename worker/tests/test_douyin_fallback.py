@@ -1,4 +1,7 @@
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import worker_core.douyin_fallback as douyin_fallback
@@ -9,6 +12,7 @@ from worker_core.douyin_fallback import (
     DouyinFallbackError,
     DouyinStreamCandidate,
     HttpResponse,
+    UrllibDouyinHttpClient,
     _stream_progress_emitter,
     build_play_url,
     build_share_page_url,
@@ -334,6 +338,55 @@ def test_collect_stream_candidates_probes_play_addr_uri_and_dedupes_sizes() -> N
     ]
     assert client.calls[0][1]["User-Agent"] == DOUYIN_MOBILE_USER_AGENT
     assert client.calls[0][1]["Range"] == "bytes=0-1"
+
+
+@pytest.mark.parametrize(
+    ("probe_statuses", "expected_quality", "rate_limited"),
+    [
+        ({"1080p": 429}, None, True),
+        ({"1080p": 429, "720p": 206}, "720p", False),
+        ({"1080p": 206, "720p": 429}, "1080p", False),
+        ({}, None, False),
+    ],
+)
+def test_play_addr_probe_rate_limiting(
+    probe_statuses: dict[str, int], expected_quality: str | None, rate_limited: bool
+) -> None:
+    class ProbeHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            quality = parse_qs(urlsplit(self.path).query)["ratio"][0]
+            status = probe_statuses.get(quality, 404)
+            self.send_response(status)
+            if status == 206:
+                self.send_header("Content-Range", "bytes 0-1/10")
+                self.send_header("Content-Type", "video/mp4")
+            self.end_headers()
+            if status == 206:
+                self.wfile.write(b"01")
+
+    class LocalClient(UrllibDouyinHttpClient):
+        def get(
+            self, url: str, headers: dict[str, str] | None = None, timeout_seconds: float = 10.0
+        ) -> HttpResponse:
+            target = urlsplit(url)._replace(scheme="http", netloc=f"127.0.0.1:{server.server_port}")
+            return super().get(target.geturl(), headers, timeout_seconds)
+
+    with HTTPServer(("127.0.0.1", 0), ProbeHandler) as server:
+        thread = Thread(target=server.serve_forever, args=(0.01,))
+        thread.start()
+        try:
+            item = {"video": {"play_addr": {"uri": "video"}}}
+            client = LocalClient()
+            if rate_limited:
+                with pytest.raises(DouyinFallbackError) as exc:
+                    collect_stream_candidates(item, client)
+                assert exc.value.code == "DOUYIN_RATE_LIMITED"
+            else:
+                qualities = [stream.quality for stream in collect_stream_candidates(item, client)]
+                assert qualities == ([expected_quality] if expected_quality else [])
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def test_collect_stream_candidates_prefers_declared_bit_rates_without_probing() -> None:

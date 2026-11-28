@@ -196,12 +196,8 @@ function App() {
       return;
     }
 
-    void refreshAsrModelStatus(settingsController.settingsDraft.asrModel).catch(() => undefined);
-  }, [
-    refreshAsrModelStatus,
-    settingsController.settingsDraft.asrModel,
-    settingsOpen,
-  ]);
+    void refreshAsrModelStatus().catch(() => undefined);
+  }, [refreshAsrModelStatus, settingsOpen]);
 
   const resetTaskUi = useCallback(() => {
     closeDetailForTaskRef.current();
@@ -475,7 +471,6 @@ function App() {
   useStoragePreparation({
     busy: submissionPending || isProcessingStage(workflow.stage) || collectionNoteCreation.attaching || modelDownloadActive || transcriptPolish.polishingTranscript || transcriptSaving || draftSaving || settingsController.settingsSaving || insightPreferenceBusy || collectionsController.mutating || noteActions.busy || historyController.historyDeleting || diagnosticExportController.diagnosticExportBusy,
   });
-  useStorageEditor({ id: "settings", dirty: settingsController.settingsDirty, saving: settingsController.settingsSaving, save: settingsController.saveSettings, discard: settingsController.discardSettings });
   useStorageEditor({ id: "transcript", dirty: transcriptDetailController.transcriptDirty, saving: transcriptSaving, save: transcriptDetailController.saveTranscriptDraft,
     discard: () => { transcriptDetailController.discardTranscriptDraft(); transcriptDetailController.endTranscriptSegmentEdit(); } });
 
@@ -1035,10 +1030,6 @@ function App() {
         locale={resolvedLocale}
         controller={settingsController}
         asrModelStatus={asrModelStatus}
-        modelDownloadActive={modelDownloadActive}
-        onAsrModelSelection={(model) => {
-          void refreshAsrModelStatus(model).catch(() => undefined);
-        }}
         onOpenProfileEditorFromSettings={openProfileEditorFromSettings}
       />
     </main>

@@ -5,15 +5,13 @@ use crate::llm_providers::WorkerLlmConfig;
 use crate::settings::{
     legacy_local_llm_env_removals, LLM_API_KEY_ENV, LLM_BASE_URL_ENV, LLM_MODEL_ENV,
     LLM_PROVIDER_ENV, LLM_TIMEOUT_ENV, ANYSEARCH_CHECKOUT_URL_ENV, ANYSEARCH_SESSION_TOKEN_ENV,
-    ANYSEARCH_SOURCE_ENV, ASR_MODEL_DOWNLOAD_SHA256_ENV, ASR_MODEL_DOWNLOAD_URL_ENV,
+    ANYSEARCH_SOURCE_ENV,
     LLM_CHECKOUT_REQUEST_ID_ENV, LLM_CHECKOUT_URL_ENV, LLM_SESSION_TOKEN_ENV, LLM_SOURCE_ENV,
-    MODELSCOPE_ENDPOINT_ENV, SENSEVOICE_REVISION_ENV,
 };
 use crate::task_manifest;
 use crate::{
     path_to_env_string, worker_launch, worker_runtime_bootstrap_env, RuntimePaths,
-    ALLOW_REAL_ASR_ENV, CACHE_DIR_ENV, MODELSCOPE_OFFLINE_ENV, MODEL_DIR_ENV, OUTPUT_DIR_ENV,
-    PYTORCH_RUNTIME_DIR_ENV, RESOURCE_DIR_ENV, USER_DATA_DIR_ENV,
+    ALLOW_REAL_ASR_ENV, CACHE_DIR_ENV, MODEL_DIR_ENV, OUTPUT_DIR_ENV, RESOURCE_DIR_ENV, USER_DATA_DIR_ENV,
 };
 #[cfg(test)]
 use std::collections::HashMap;
@@ -123,17 +121,6 @@ pub(super) fn build_asr_model_download_command_spec(
         ),
     ]);
 
-    for (key, value) in [
-        (ASR_MODEL_DOWNLOAD_URL_ENV, job.download_url()),
-        (ASR_MODEL_DOWNLOAD_SHA256_ENV, job.download_sha256()),
-        (MODELSCOPE_ENDPOINT_ENV, job.modelscope_endpoint()),
-        (SENSEVOICE_REVISION_ENV, job.sensevoice_revision()),
-    ] {
-        if let Some(value) = value {
-            env.push((key.to_string(), value.to_string()));
-        }
-    }
-
     Ok(WorkerCommandSpec {
         program: launch.program.clone(),
         args: launch.args(&["--download-asr-model", "--asr-model", job.asr_model()]),
@@ -145,47 +132,23 @@ pub(super) fn build_asr_model_download_command_spec(
     })
 }
 
-#[cfg(test)]
 pub(super) fn build_storage_validation_command_spec(
     paths: &RuntimePaths,
     data: &crate::data_storage::DataPaths,
-    import_component: bool,
 ) -> Result<WorkerCommandSpec, String> {
-    build_storage_validation_for_component(paths, data, import_component, env!("CARGO_PKG_VERSION"))
-}
-
-pub(super) fn build_storage_validation_for_component(
-    paths: &RuntimePaths,
-    data: &crate::data_storage::DataPaths,
-    import_component: bool,
-    component_version: &str,
-) -> Result<WorkerCommandSpec, String> {
-    if component_version.is_empty() || component_version.len() > 80
-        || matches!(component_version, "." | "..")
-        || !component_version.chars().all(|value| value.is_ascii_alphanumeric() || matches!(value, '.' | '-' | '+'))
-    { return Err("StorageValidationFailed".into()); }
     let launch = worker_launch(&paths.resource_dir, crate::WORKER_TS_STORAGE_VALIDATION_ENTRY);
-    let mode_args: &[&str] = if import_component { &["--import-component"] } else { &[] };
     let mut env = STORAGE_SYSTEM_ENVIRONMENT.iter().filter_map(|key| {
         std::env::var_os(key).map(|value| ((*key).to_string(), value.to_string_lossy().into_owned()))
     }).collect::<Vec<_>>();
     env.extend([
         ("PATH".into(), storage_validation_path(paths)?),
-        (OUTPUT_DIR_ENV.into(), path_to_env_string(&data.output_root)),
-        (CACHE_DIR_ENV.into(), path_to_env_string(&data.cache_root)),
         (MODEL_DIR_ENV.into(), path_to_env_string(&data.models_root)),
-        (RESOURCE_DIR_ENV.into(), path_to_env_string(&paths.resource_dir)),
-        (USER_DATA_DIR_ENV.into(), path_to_env_string(&paths.user_data_dir)),
-        (PYTORCH_RUNTIME_DIR_ENV.into(), path_to_env_string(data.runtime_root.join("pytorch").join(component_version))),
-        (MODELSCOPE_OFFLINE_ENV.into(), "1".into()),
-        ("HF_HUB_OFFLINE".into(), "1".into()),
-        ("TRANSFORMERS_OFFLINE".into(), "1".into()),
+        (crate::DENO_DIR_ENV.into(), path_to_env_string(paths.user_data_dir.join("deno"))),
+        (crate::DENO_NO_UPDATE_CHECK_ENV.into(), "1".into()),
     ]);
-    env.push((crate::DENO_DIR_ENV.into(), path_to_env_string(paths.user_data_dir.join("deno"))));
-    env.push((crate::DENO_NO_UPDATE_CHECK_ENV.into(), "1".into()));
     Ok(WorkerCommandSpec {
         program: launch.program.clone(),
-        args: launch.args(mode_args),
+        args: launch.args(&[]),
         stdin_payload: None,
         env, clear_env: true, env_remove: Vec::new(), current_dir: paths.user_data_dir.clone(),
     })
@@ -272,12 +235,7 @@ pub(super) fn build_worker_command_spec_with_llm(
             USER_DATA_DIR_ENV.to_string(),
             path_to_env_string(&paths.user_data_dir),
         ),
-        (
-            PYTORCH_RUNTIME_DIR_ENV.to_string(),
-            path_to_env_string(paths.runtime_root()?.join("pytorch").join(env!("CARGO_PKG_VERSION"))),
-        ),
         (ALLOW_REAL_ASR_ENV.to_string(), "1".to_string()),
-        (MODELSCOPE_OFFLINE_ENV.to_string(), "1".to_string()),
     ]);
     let env_remove = match llm {
         WorkerLlmConfig::Managed(session) => {
@@ -470,7 +428,7 @@ mod tests {
             assert!(storage_validation_needs_system_environment(key));
         }
         let paths = command_test_paths();
-        let probe = build_storage_validation_command_spec(&paths, &paths.data_paths().unwrap(), false).unwrap();
+        let probe = build_storage_validation_command_spec(&paths, &paths.data_paths().unwrap()).unwrap();
         assert!(probe.clear_env);
         assert!(!probe.env.iter().any(|(key, _)| key == "APP_STORAGE_VALIDATION_CANARY"));
         assert!(probe.env.iter().all(|(key, _)| !key.contains("SESSION") && !key.contains("API_KEY") && !key.contains("PROXY")));
@@ -497,36 +455,28 @@ mod tests {
         assert_eq!(paths.collections_path().unwrap(), target.join("collections.json"));
 
         let worker = build_worker_command_spec(&paths, WorkerInvocation::ProcessVideo("{}".into()), None).expect("worker command");
-        let model = build_asr_model_download_command_spec(&paths, &AsrModelDownloadJob::new("iic/SenseVoiceSmall-onnx".into(), None, None, None, None)).expect("model command");
-        let component_dir = target.join("runtime/pytorch").join(env!("CARGO_PKG_VERSION"));
-        let probe = build_storage_validation_command_spec(&paths, &paths.data_paths().unwrap(), true).expect("readonly probe command");
+        let model = build_asr_model_download_command_spec(&paths, &AsrModelDownloadJob::new(crate::DEFAULT_ASR_MODEL.into())).expect("model command");
+        let probe = build_storage_validation_command_spec(&paths, &paths.data_paths().unwrap()).expect("readonly probe command");
         for command in [&worker, &model, &probe] {
             assert_eq!(command.current_dir, paths.user_data_dir);
-            assert_eq!(command.env_map().get("APP_USER_DATA_DIR"), Some(&path_to_env_string(&paths.user_data_dir)));
             assert_eq!(command.env_map().get("APP_MODEL_DIR"), Some(&path_to_env_string(target.join("models"))));
+        }
+        for command in [&worker, &model] {
+            assert_eq!(command.env_map().get("APP_USER_DATA_DIR"), Some(&path_to_env_string(&paths.user_data_dir)));
             assert_eq!(command.env_map().get("APP_RESOURCE_DIR"), Some(&path_to_env_string(&paths.resource_dir)));
         }
-        for command in [&worker, &probe] {
-            assert_eq!(command.env_map().get("APP_OUTPUT_DIR"), Some(&path_to_env_string(target.join("outputs"))));
-            assert_eq!(command.env_map().get("APP_CACHE_DIR"), Some(&path_to_env_string(target.join("cache"))));
-            assert_eq!(command.env_map().get("APP_PYTORCH_RUNTIME_DIR"), Some(&path_to_env_string(&component_dir)));
-        }
-        assert_eq!(probe.args, deno_args(&paths, crate::WORKER_TS_STORAGE_VALIDATION_ENTRY, &["--import-component"]));
+        assert_eq!(worker.env_map().get("APP_OUTPUT_DIR"), Some(&path_to_env_string(target.join("outputs"))));
+        assert_eq!(worker.env_map().get("APP_CACHE_DIR"), Some(&path_to_env_string(target.join("cache"))));
+        assert_eq!(probe.args, deno_args(&paths, crate::WORKER_TS_STORAGE_VALIDATION_ENTRY, &[]));
         assert!(probe.stdin_payload.is_none());
         assert_eq!(probe.env_map().get("DENO_DIR"), Some(&path_to_env_string(paths.user_data_dir.join("deno"))));
         assert!(!probe.env.iter().any(|(key, _)| key.starts_with("APP_LLM_") || key.starts_with("APP_ANYSEARCH_")));
     }
 
     #[test]
-    fn asr_model_download_job_derives_fixed_command_and_allowlisted_overrides() {
+    fn asr_model_download_job_uses_the_onnx_model_and_fixed_environment() {
         let paths = command_test_paths();
-        let job = AsrModelDownloadJob::new(
-            "iic/SenseVoiceSmall".to_string(),
-            Some("https://cdn.example/sensevoice.zip".to_string()),
-            Some("abc123".to_string()),
-            Some("https://modelscope.example".to_string()),
-            Some("revision-1".to_string()),
-        );
+        let job = AsrModelDownloadJob::new(crate::DEFAULT_ASR_MODEL.into());
 
         let spec = build_asr_model_download_command_spec(&paths, &job)
             .expect("prepare ASR download command");
@@ -538,7 +488,7 @@ mod tests {
             deno_args(
                 &paths,
                 crate::WORKER_TS_ENTRY,
-                &["--download-asr-model", "--asr-model", "iic/SenseVoiceSmall"],
+                &["--download-asr-model", "--asr-model", "iic/SenseVoiceSmall-onnx"],
             )
         );
         assert_eq!(spec.stdin_payload, None);
@@ -547,43 +497,6 @@ mod tests {
             env.get("APP_MODEL_DIR"),
             Some(&path_to_env_string(paths.user_data_dir.join("models")))
         );
-        assert_eq!(
-            env.get("APP_ASR_MODEL_DOWNLOAD_URL"),
-            Some(&"https://cdn.example/sensevoice.zip".to_string())
-        );
-        assert_eq!(
-            env.get("APP_ASR_MODEL_DOWNLOAD_SHA256"),
-            Some(&"abc123".to_string())
-        );
-        assert_eq!(
-            env.get("APP_MODELSCOPE_ENDPOINT"),
-            Some(&"https://modelscope.example".to_string())
-        );
-        assert_eq!(
-            env.get("APP_SENSEVOICE_REVISION"),
-            Some(&"revision-1".to_string())
-        );
-        assert_removes_legacy_local_llm_env(&spec);
-    }
-
-    #[test]
-    fn asr_model_download_job_omits_optional_overrides_and_keeps_fixed_environment() {
-        let paths = command_test_paths();
-        let job =
-            AsrModelDownloadJob::new("iic/SenseVoiceSmall".to_string(), None, None, None, None);
-
-        let spec = build_asr_model_download_command_spec(&paths, &job)
-            .expect("prepare ASR download command");
-        let env = spec.env_map();
-
-        for key in [
-            "APP_ASR_MODEL_DOWNLOAD_URL",
-            "APP_ASR_MODEL_DOWNLOAD_SHA256",
-            "APP_MODELSCOPE_ENDPOINT",
-            "APP_SENSEVOICE_REVISION",
-        ] {
-            assert!(!env.contains_key(key), "unexpected optional key {key}");
-        }
         for key in [
             "DENO_DIR",
             "DENO_NO_UPDATE_CHECK",
@@ -643,7 +556,6 @@ mod tests {
             Some(&path_to_env_string(&paths.resource_dir))
         );
         assert_eq!(env.get("APP_ALLOW_REAL_ASR"), Some(&"1".to_string()));
-        assert_eq!(env.get("MODELSCOPE_OFFLINE"), Some(&"1".to_string()));
         assert_removes_legacy_local_llm_env(&spec);
         assert_eq!(spec.current_dir, paths.user_data_dir);
     }
@@ -1024,19 +936,15 @@ mod tests {
         install_worker_ts_assets(&paths);
 
         let probe =
-            build_storage_validation_command_spec(&paths, &paths.data_paths().unwrap(), true)
+            build_storage_validation_command_spec(&paths, &paths.data_paths().unwrap())
                 .expect("build storage validation spec");
 
         assert_eq!(probe.program, crate::bundled_deno_path(&paths.resource_dir));
         assert!(probe.clear_env);
-        assert_eq!(
-            probe.args.last().map(String::as_str),
-            Some("--import-component")
-        );
         assert!(probe
             .args
-            .iter()
-            .any(|value| value.ends_with("storage-validation-main.ts")));
+            .last()
+            .is_some_and(|value| value.ends_with("storage-validation-main.ts")));
         assert!(!probe.args.iter().any(|value| value.ends_with("cli.ts")));
         assert!(probe.env_map().contains_key("DENO_DIR"));
         assert!(!probe.env_map().contains_key("PYTHONPATH"));

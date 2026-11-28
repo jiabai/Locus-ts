@@ -345,7 +345,7 @@ describe("history client", () => {
       transcript: {
         source: "asr",
         language: null,
-        engine: "iic/SenseVoiceSmall",
+        engine: "iic/SenseVoiceSmall-onnx",
       },
       insights: [],
       dissection: null,
@@ -369,7 +369,7 @@ describe("history client", () => {
       transcript: {
         source: "asr",
         language: null,
-        engine: "iic/SenseVoiceSmall",
+        engine: "iic/SenseVoiceSmall-onnx",
       },
       insights: [],
       dissection: null,

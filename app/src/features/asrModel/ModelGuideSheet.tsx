@@ -12,7 +12,6 @@ import { AnimatedSheet } from "../modal/AnimatedSheet";
 import { StatusLine } from "../common/StatusLine";
 import type { DiagnosticExportController } from "../diagnostics/useDiagnosticExport";
 import type { AsrModelStatus } from "./types";
-import { asrModelLabel } from "./asrModelLabels";
 
 const DEFAULT_MODEL_DIRECTORY = "app-local data/models";
 const TERMINAL_FAILURE_NOTICE_CODES = new Set([
@@ -58,12 +57,6 @@ export function ModelGuideSheet({
     resolvedLocale,
     diagnosticExportController.diagnosticExportNotice,
   );
-  const source =
-    asrModelStatus.source === "custom_url"
-      ? t("source.customUrl")
-      : asrModelStatus.source === "modelscope"
-        ? t("source.modelScope")
-        : asrModelStatus.source;
   const progressValue = Math.max(0, Math.min(100, modelDownloadProgress.progress));
   const storageLabel = t("guide.storageLabel", {
     modelDir: asrModelStatus.modelDir || DEFAULT_MODEL_DIRECTORY,
@@ -107,9 +100,6 @@ export function ModelGuideSheet({
             <ShieldCheck size={16} />
             <span>{t("guide.privacy")}</span>
           </p>
-          <p className="action-notice inline-notice" role="note">
-            {t("guide.defaultModelNotice")}
-          </p>
           <div className="model-status-card">
             <div>
               <span
@@ -119,10 +109,8 @@ export function ModelGuideSheet({
                   ? t("guide.status.ready")
                   : t("guide.status.missing")}
               </span>
-              <strong>
-                {asrModelLabel(asrModelStatus.model)}
-              </strong>
-              <small>{t("guide.sourceLabel", { source })}</small>
+              <strong>{t("modelDisplayName")}</strong>
+              <small>{t("guide.sourceLabel")}</small>
               <small className="sheet-path" title={storageLabel}>
                 {storageLabel}
               </small>
@@ -217,7 +205,7 @@ export function ModelGuideSheet({
               className="primary-button"
               type="button"
               onClick={onStartDownload}
-              disabled={asrModelStatus.available}
+              disabled={asrModelStatus.available || modelDownloadNotice?.messageCode === "errors.asr.modelUnsupported"}
             >
               <Download size={16} />
               <span>

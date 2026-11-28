@@ -1125,11 +1125,9 @@ Locus 涉及公开视频 URL、下载文件、本地音频、ASR 文字稿、可
 
 - LLM-generated Markdown rendered in the desktop UI must go through the sanitized Markdown renderer. Raw HTML from `summary.md` must be skipped or sanitized and must not be rendered with `dangerouslySetInnerHTML`.
 - 下载、转码和 ASR 默认本地处理。
-- 现有 PyTorch `iic/SenseVoiceSmall` 保留其既有官方 ModelScope 优先、Hugging Face 回退的兼容下载策略，且不得根据 UI 语言、locale 或账号地区改变顺序。ONNX `iic/SenseVoiceSmall-onnx` 仅可访问官方 ModelScope ASR 与 ONNX VAD 模型，不得使用 Hugging Face、镜像、自定义归档或运行期导出回退。
-- 发布方配置 `APP_ASR_MODEL_DOWNLOAD_URL` 时只访问该自定义归档源，不得再访问 ModelScope 或 Hugging Face；该配置不得包含凭据、URL 查询 token 或敏感请求头。
+- 桌面 worker 从 ModelScope 官方仓库按固定哈希获取 SenseVoiceSmall-ONNX、ONNX VAD 与 BPE 词表。资源地址由随包的模型清单确定。
 - 模型下载事件、日志和技术详情只允许保留源名称、主机名、公开模型 ID、尝试次数及超时/失败分类；不得保留带 token 的完整 URL、凭据、Cookie、请求头或完整原始下载器输出。
-- ASR 模型选择通过 `APP_ASR_MODEL` 保存到本地 `.env`；该键只允许选择受支持的本地 ASR 模型标识，不得携带凭据、URL 查询 token 或敏感请求头。
-- `APP_ASR_MODEL_MIGRATION` 只是本地的一次性界面提示状态，用于说明迁移把默认模型切到了 ONNX。它不参与模型选择、源验证或下载决策，也不得被当作信任信号；清除它只影响设置页是否显示提示。
+- 本地 `.env` 中的 `APP_ASR_MODEL` 仅接受 `iic/SenseVoiceSmall-onnx`。显式配置其他标识时返回 `ASR_MODEL_UNSUPPORTED`。
 - 要点总结、启发灵感与文字稿解剖分别通过 agent_runtime 使用管理员配置的云端 LLM；每次实际供应商请求先独立 checkout，SDK、provider 与运行器的隐式重试关闭。worker 按来源读取正式媒体文字稿或网页正文，将允许的正文与本次工具反馈发送到 checkout 返回的地址，确认面板必须明确提示这一点。偏好快照只允许随启发灵感目标发送。三个目标只开放产物交付工具。
 - 桌面更新检查会访问 GitHub Releases 上的公开 `latest.json` updater manifest；该请求不上传本地文件、历史、模型缓存或账号 session。
 - UI 设置面板管理本机 ASR，并通过独立确认的迁移流程管理数据位置；云端 LLM 是否就绪由账号状态展示，文字稿主流程不依赖 LLM。

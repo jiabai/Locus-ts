@@ -8,9 +8,7 @@ pub(crate) const MODEL_DIR_ENV: &str = "APP_MODEL_DIR";
 pub(crate) const RESOURCE_DIR_ENV: &str = "APP_RESOURCE_DIR";
 pub(crate) const YTDLP_PATH_ENV: &str = "APP_YTDLP_PATH";
 pub(crate) const USER_DATA_DIR_ENV: &str = "APP_USER_DATA_DIR";
-pub(crate) const PYTORCH_RUNTIME_DIR_ENV: &str = "APP_PYTORCH_RUNTIME_DIR";
 pub(crate) const ALLOW_REAL_ASR_ENV: &str = "APP_ALLOW_REAL_ASR";
-pub(crate) const MODELSCOPE_OFFLINE_ENV: &str = "MODELSCOPE_OFFLINE";
 pub(crate) const AUDIO_REVIEW_CACHE_DIR_NAME: &str = ".app-audio-review";
 #[cfg(test)]
 pub(crate) const LEGACY_TEMP_DIR_NAME: &str = "work";
@@ -58,10 +56,6 @@ impl RuntimePaths {
 
     pub(crate) fn models_root(&self) -> Result<PathBuf, String> {
         Ok(self.data_paths()?.models_root)
-    }
-
-    pub(crate) fn runtime_root(&self) -> Result<PathBuf, String> {
-        Ok(self.data_paths()?.runtime_root)
     }
 
     pub(crate) fn collections_path(&self) -> Result<PathBuf, String> {

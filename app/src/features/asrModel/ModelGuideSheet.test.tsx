@@ -75,7 +75,7 @@ const progress: AsrModelDownloadProgress = {
   wireStatus: "downloading",
   message: { messageCode: "model.file.downloading", args: {} },
   progress: 42,
-  currentFile: "model.pt",
+  currentFile: "model_quant.onnx",
 };
 
 async function renderModelGuide(
@@ -105,10 +105,8 @@ async function renderModelGuide(
         open
         modelDownloadActive={options.modelDownloadActive ?? true}
         asrModelStatus={{
-          model: "iic/SenseVoiceSmall",
-          modelDir: "D:/Locus/models",
+          modelDir: "D:/Locus/models/onnx",
           available: false,
-          source: "modelscope",
         }}
         modelDownloadProgress={{
           ...progress,
@@ -162,9 +160,9 @@ describe("ModelGuideSheet localization", () => {
       expect(markup).toContain(title);
       expect(markup).toContain(cancelLabel);
       expect(markup).toContain(percent);
-      expect(markup).toContain("SenseVoice Small");
+      expect(markup).toContain("SenseVoiceSmall-ONNX");
       expect(markup).toContain("ModelScope");
-      expect(markup).toContain("D:/Locus/models");
+      expect(markup).toContain("D:/Locus/models/onnx");
       expect(markup).toContain('data-motion="sheet"');
       expect(markup).toContain('role="progressbar"');
       expect(markup).toContain('data-motion="asr-progress"');

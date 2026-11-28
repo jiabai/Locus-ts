@@ -34,7 +34,7 @@ describe("localized application bootstrap", () => {
   test("places the independent language selector first in Basic settings", () => {
     const fieldPosition = settingsSource.indexOf("<LanguagePreferenceField />");
     const basicNoticePosition = settingsSource.indexOf('className="settings-basic-note"');
-    const asrPosition = settingsSource.indexOf("settingsDraft.asrModel");
+    const asrPosition = settingsSource.indexOf('tSettings("basic.asrModel")');
     expect(fieldPosition).toBeGreaterThan(-1);
     expect(fieldPosition).toBeLessThan(basicNoticePosition);
     expect(fieldPosition).toBeLessThan(asrPosition);

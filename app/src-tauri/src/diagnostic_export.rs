@@ -423,7 +423,7 @@ mod tests {
         fs::create_dir_all(paths.user_data_dir.join("models")).expect("models trap");
 
         let snapshot = DiagnosticModelSnapshot {
-            model: SupportedDiagnosticModel::SenseVoiceSmall,
+            model: SupportedDiagnosticModel::SenseVoiceSmallOnnx,
             cache_status: DiagnosticCacheStatus::Ready,
         };
         let destination = root.join("diagnostics-smoke.zip");

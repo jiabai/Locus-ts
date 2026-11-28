@@ -176,9 +176,7 @@ function createWorkerResult(overrides: Partial<WorkerResult> = {}): WorkerResult
 
 async function createController(
   overrides: {
-    ensureAsrModelReady?: () => Promise<
-      "iic/SenseVoiceSmall" | "iic/SenseVoiceSmall-onnx" | null
-    >;
+    ensureAsrModelReady?: () => Promise<boolean>;
     modelDownloadActive?: boolean;
   } = {},
 ) {
@@ -612,7 +610,7 @@ describe("useTaskProcessingController closed local-media source", () => {
   );
 
   test("keeps completed results during model preparation and starts exactly one new task", async () => {
-    let resolveModel: ((value: "iic/SenseVoiceSmall-onnx" | null) => void) | null = null;
+    let resolveModel: ((value: boolean) => void) | null = null;
     let resolveWorker: ((value: WorkerResult) => void) | null = null;
     let modelPreparationCount = 0;
     const { render, onResetTaskUi } = await createController({
@@ -637,7 +635,7 @@ describe("useTaskProcessingController closed local-media source", () => {
     expect(modelPreparationCount).toBe(1);
     expect(processVideoMock).not.toHaveBeenCalled();
     expect(onResetTaskUi).not.toHaveBeenCalled();
-    requireResolver(resolveModel)("iic/SenseVoiceSmall-onnx");
+    requireResolver(resolveModel)(true);
     await vi.waitFor(() => expect(processVideoMock).toHaveBeenCalledTimes(1));
     controller = render();
     expect(controller.workflow.stage).toBe("video_extracting");
@@ -649,7 +647,7 @@ describe("useTaskProcessingController closed local-media source", () => {
   });
 
   test("retains the completed task when model preparation stops without a ready model", async () => {
-    const { render, onResetTaskUi } = await createController({ ensureAsrModelReady: async () => null });
+    const { render, onResetTaskUi } = await createController({ ensureAsrModelReady: async () => false });
     render().restoreHistoryItem(createHistoryItem());
     render().updateUrlDraft(SUBMITTED_URL);
     const saved = render().workflow;
@@ -711,8 +709,8 @@ describe("useTaskProcessingController closed local-media source", () => {
     expect(processVideoMock).not.toHaveBeenCalled();
   });
 
-  test("keeps the original input when preparing the selected model is cancelled or fails", async () => {
-    const ensureAsrModelReady = vi.fn().mockResolvedValue(null);
+  test("keeps the original input when model preparation is cancelled or fails", async () => {
+    const ensureAsrModelReady = vi.fn().mockResolvedValue(false);
     const { render } = await createController({ ensureAsrModelReady });
     let controller = render();
     controller.updateUrlDraft(SUBMITTED_URL);
@@ -734,10 +732,8 @@ describe("useTaskProcessingController closed local-media source", () => {
     });
   });
 
-  test("freezes the ready ONNX model snapshot into the worker submission", async () => {
-    const ensureAsrModelReady = vi
-      .fn()
-      .mockResolvedValue("iic/SenseVoiceSmall-onnx");
+  test("submits the video once the model is ready", async () => {
+    const ensureAsrModelReady = vi.fn().mockResolvedValue(true);
     processVideoMock.mockResolvedValue(createWorkerResult());
     const { render } = await createController({ ensureAsrModelReady });
     let controller = render();
@@ -752,7 +748,6 @@ describe("useTaskProcessingController closed local-media source", () => {
 
     expect(processVideoMock).toHaveBeenCalledWith(
       SUBMITTED_URL,
-      "iic/SenseVoiceSmall-onnx",
       undefined,
       expect.any(Function),
     );
@@ -984,7 +979,6 @@ describe("useTaskProcessingController history restore", () => {
     processVideoMock.mockImplementation(
       (
         _url: string,
-        _asrModel: string,
         _runner: unknown,
         onProgress?: (event: WorkerProgressEvent) => void,
       ) => {
@@ -1296,7 +1290,6 @@ describe("useTaskProcessingController history restore", () => {
     processVideoMock.mockImplementation(
       (
         _url: string,
-        _asrModel: string,
         _runner: unknown,
         onProgress?: (event: WorkerProgressEvent) => void,
       ) => {

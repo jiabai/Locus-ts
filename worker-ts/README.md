@@ -85,8 +85,7 @@ printf '%s' '{"task_id":"<任务 id>","target":"draft","output_language":"zh-CN"
 
 - **只依赖 `src/asr/index.ts`**。任务编排不应 import `sensevoice.ts`、`vad-state.ts` 或
   `onnxruntime-node`；那些是实现细节。门禁会按这条边界检查调用方。
-- **闭集模型列表**。`SUPPORTED_ASR_MODELS` 只有 `iic/SenseVoiceSmall-onnx`。历史标识
-  （`LEGACY_ASR_MODELS`）可读取但作为新任务输入必须拒绝，不能悄悄落到当前模型。
+- `SUPPORTED_ASR_MODELS` 仅包含 `iic/SenseVoiceSmall-onnx`。传入其他标识时，模型适配器返回 `ASR_MODEL_UNSUPPORTED`。
 - **适配器不写产物**。它只返回 `Transcript`；写 `txt`/`md`/分段 JSON、原子替换与事务恢复由任务
   管理模块负责。
 - **取消不由转写接口提供**。取消以 Rust 宿主终止完整进程树为准；异步返回值本身不承诺可中断同步
@@ -180,7 +179,7 @@ stdin 请求 ──► 解析校验 ──► 建任务 ──► 媒体准备 �
   清单能被 Python 的 `load_task_manifest` 完整读回，反之亦然。
 - **失败也写清单**：`status=failed` 的 `task.json` 带 `error{code,message,stage}`；只有任务目录都建不
   出来时才返回不带 `task_id` 的结果。
-- **PyTorch 模型标识明确拒止**（`ASR_MODEL_UNSUPPORTED`），本 worker 只有 ONNX 一条路径。
+- 新任务只接受 `iic/SenseVoiceSmall-onnx`。直接向 CLI 提交 PyTorch 标识时，URL 请求返回 `INVALID_REQUEST_PAYLOAD`，本地媒体请求返回 `LOCAL_MEDIA_VALIDATION_FAILED`，两种请求都在创建任务目录前结束。模型下载返回 `ASR_MODEL_UNSUPPORTED`。
 - 两个注入点用于单测：`transcriberFactory` 与 `modelCacheValidator`。
 
 ## AI 生成
@@ -281,3 +280,4 @@ golden fixture 在 `tests/fixtures/`，由 `work/ai-spike/prompts_golden.py`、
 - `insights` 会切块并用 `submit_insights` 交付，`sourceChunkId` 必须是本次真实存在的块 id；
   偏好快照在模型调用之前落盘，提示词与落盘文件都和 Python 逐字节相同。
 - 发行包只带 `resources/worker-ts/` 这一套 worker；`scripts/build-installer.mjs` 在 `worker-ts/node_modules` 缺失时直接失败，宿主固定用随包 Deno 启动。
+- Windows x64 构建从 Visual Studio 的发布版 CRT 目录取出 ONNX 所需的五个 DLL，与 `onnxruntime_binding.node` 和 `onnxruntime.dll` 一同分发。构建脚本优先读取 `VCToolsRedistDir`，普通终端通过 `vswhere` 定位默认工具集。组装后用随包 Deno 检查模块的实际加载路径。[Microsoft 可再发行 DLL 说明](https://learn.microsoft.com/en-us/cpp/windows/determining-which-dlls-to-redistribute?view=msvc-170)

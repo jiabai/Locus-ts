@@ -9,10 +9,10 @@ import { assertSupportedModel } from "../src/asr/types.ts";
 
 // 纯函数层面的契约与失败语义：不需要模型，也不需要 onnxruntime。
 
-test("supported model list is a closed set and legacy ids are rejected", () => {
+test("only the ONNX model is accepted", () => {
   assert.equal(assertSupportedModel("iic/SenseVoiceSmall-onnx"), "iic/SenseVoiceSmall-onnx");
-  for (const legacy of ["iic/SenseVoiceSmall", "something/else"]) {
-    assert.throws(() => assertSupportedModel(legacy), (error) => {
+  for (const model of ["iic/SenseVoiceSmall", "something/else"]) {
+    assert.throws(() => assertSupportedModel(model), (error) => {
       assert.equal(error.code, "ASR_MODEL_UNSUPPORTED");
       return true;
     });

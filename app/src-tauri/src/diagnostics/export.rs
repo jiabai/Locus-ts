@@ -1080,7 +1080,7 @@ mod tests {
         let manifest: Value = serde_json::from_slice(&read_entry(&mut archive, "diagnostics.json"))
             .expect("manifest json");
         assert_eq!(manifest["schema_version"], 1);
-        assert_eq!(manifest["selected_model"], "iic/SenseVoiceSmall");
+        assert_eq!(manifest["selected_model"], "iic/SenseVoiceSmall-onnx");
         assert_eq!(manifest["cache_status"], "ready");
         assert_eq!(manifest.as_object().expect("object").len(), 10);
         let rendered = serde_json::to_string(&manifest).expect("render");
@@ -1419,7 +1419,7 @@ mod tests {
 
     fn snapshot() -> DiagnosticModelSnapshot {
         DiagnosticModelSnapshot {
-            model: SupportedDiagnosticModel::SenseVoiceSmall,
+            model: SupportedDiagnosticModel::SenseVoiceSmallOnnx,
             cache_status: DiagnosticCacheStatus::Ready,
         }
     }

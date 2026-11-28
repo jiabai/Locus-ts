@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen, type Event } from "@tauri-apps/api/event";
 
-import { parseAsrModelDownloadProgressEvent } from "../../desktopWorkerProtocol";
-import { uiMessage, type UiMessage } from "../../i18n/uiMessage";
+import {
+  ONNX_ASR_MODEL,
+  parseAsrModelDownloadProgressEvent,
+} from "../../desktopWorkerProtocol";
+import { asrSettingsErrorMessage, uiMessage, type UiMessage } from "../../i18n/uiMessage";
 import { isModelDownloadStalled, shouldApplyModelDownloadUpdate } from "../../modelDownloadState";
 import {
   ASR_MODEL_DOWNLOAD_PROGRESS_EVENT,
@@ -14,15 +17,6 @@ import {
   type AsrModelStatusResponseView,
 } from "../../settingsClient";
 import type { AsrModelStatus } from "./types";
-
-const PYTORCH_ASR_MODEL = "iic/SenseVoiceSmall" as const;
-const ONNX_ASR_MODEL = "iic/SenseVoiceSmall-onnx" as const;
-type SelectableAsrModel = typeof PYTORCH_ASR_MODEL | typeof ONNX_ASR_MODEL;
-const DEFAULT_ASR_MODEL: SelectableAsrModel = ONNX_ASR_MODEL;
-
-function progressModel(model: string): SelectableAsrModel {
-  return model === ONNX_ASR_MODEL ? ONNX_ASR_MODEL : PYTORCH_ASR_MODEL;
-}
 
 function hasTauriRuntime(): boolean {
   return (
@@ -51,10 +45,8 @@ function modelDownloadTimeoutNotice(error: unknown): UiMessage | null {
 }
 
 const defaultAsrModelStatus: AsrModelStatus = {
-  model: DEFAULT_ASR_MODEL,
   modelDir: "",
   available: false,
-  source: "modelscope",
 };
 
 export function useAsrModelDownload() {
@@ -99,22 +91,18 @@ export function useAsrModelDownload() {
 
   const updateAsrModelStatus = useCallback((status: AsrModelStatusResponseView) => {
     setAsrModelStatus({
-      model: status.asrModel,
       modelDir: status.asrModelDir,
       available: status.asrModelAvailable,
-      source: status.asrModelSource,
     });
   }, []);
 
-  const refreshAsrModelStatus = useCallback(async (
-    asrModel: string = DEFAULT_ASR_MODEL,
-  ): Promise<AsrModelStatusResponseView> => {
-    const status = await getAsrModelStatus(asrModel);
+  const refreshAsrModelStatus = useCallback(async (): Promise<AsrModelStatusResponseView> => {
+    const status = await getAsrModelStatus();
     updateAsrModelStatus(status);
     return status;
   }, [updateAsrModelStatus]);
 
-  async function startAsrModelDownload(asrModel = asrModelStatus.model): Promise<boolean> {
+  async function startAsrModelDownload(): Promise<boolean> {
     if (modelDownloadActive) {
       return false;
     }
@@ -134,7 +122,7 @@ export function useAsrModelDownload() {
       wireStatus: null,
       message: {
         messageCode: "model.download.preparing",
-        args: { model: progressModel(asrModel) },
+        args: { model: ONNX_ASR_MODEL },
       },
       progress: 0,
     });
@@ -230,7 +218,7 @@ export function useAsrModelDownload() {
         return false;
       }
 
-      const downloadResult = await downloadAsrModel(asrModel);
+      const downloadResult = await downloadAsrModel();
       if (
         !shouldApplyModelDownloadUpdate({
           operationId,
@@ -252,7 +240,7 @@ export function useAsrModelDownload() {
         setModelDownloadNotice(uiMessage("asrModel.notice.cancelled"));
         return false;
       }
-      const status = await refreshAsrModelStatus(asrModel);
+      const status = await refreshAsrModelStatus();
       if (
         !shouldApplyModelDownloadUpdate({
           operationId,
@@ -270,7 +258,7 @@ export function useAsrModelDownload() {
           wireStatus: current.wireStatus,
           message: {
             messageCode: "model.download.completed",
-            args: { model: progressModel(asrModel) },
+            args: { model: ONNX_ASR_MODEL },
           },
           progress: 100,
         }));
@@ -309,7 +297,7 @@ export function useAsrModelDownload() {
         message: { messageCode: "model.download.failed", args: {} },
         progress: current.progress,
       }));
-      setModelDownloadNotice(timeoutNotice ?? uiMessage("asrModel.notice.downloadFailed"));
+      setModelDownloadNotice(timeoutNotice ?? asrSettingsErrorMessage(error, "asrModel.notice.downloadFailed"));
       return false;
     } finally {
       if (unlisten) {
@@ -318,32 +306,31 @@ export function useAsrModelDownload() {
     }
   }
 
-  const ensureAsrModelReady = useCallback(async (): Promise<SelectableAsrModel | null> => {
+  const ensureAsrModelReady = useCallback(async (): Promise<boolean> => {
     if (!hasTauriRuntime()) {
-      return DEFAULT_ASR_MODEL;
+      return true;
     }
     try {
-      const config = await getLlmConfig();
-      const asrModel = progressModel(config.asrModel);
-      const status = await refreshAsrModelStatus(asrModel);
+      await getLlmConfig();
+      const status = await refreshAsrModelStatus();
       if (status.asrModelAvailable) {
-        return asrModel;
+        return true;
       }
-      const prepared = await startAsrModelDownload(asrModel);
+      const prepared = await startAsrModelDownload();
       if (!prepared) {
-        return null;
+        return false;
       }
       setModelGuideOpen(false);
-      return asrModel;
-    } catch {
+      return true;
+    } catch (error) {
       setModelGuideOpen(true);
-      setModelDownloadNotice(uiMessage("asrModel.notice.downloadFailed"));
+      setModelDownloadNotice(asrSettingsErrorMessage(error, "asrModel.notice.downloadFailed"));
       setModelDownloadProgress((current) => ({
         ...current,
         phase: "failed",
         message: { messageCode: "model.download.failed", args: {} },
       }));
-      return null;
+      return false;
     }
   }, [refreshAsrModelStatus, startAsrModelDownload]);
 
@@ -383,7 +370,7 @@ export function useAsrModelDownload() {
                 wireStatus: null,
                 message: {
                   messageCode: "model.download.preparing",
-                  args: { model: progressModel(asrModelStatus.model) },
+                  args: { model: ONNX_ASR_MODEL },
                 },
                 progress: 0,
               },
@@ -414,17 +401,9 @@ export function useAsrModelDownload() {
     }
   }
 
-  const openModelGuide = useCallback((notice?: UiMessage) => {
-    setModelGuideOpen(true);
-    if (notice !== undefined) {
-      setModelDownloadNotice(notice);
-    }
-  }, []);
-
   return {
     modelGuideOpen,
     setModelGuideOpen,
-    openModelGuide,
     asrModelStatus,
     modelDownloadProgress,
     modelDownloadNotice,

@@ -3,6 +3,8 @@ import { isSupportedLocale, type SupportedLocale } from "./i18n/locale";
 
 export const WORKER_PROGRESS_EVENT = "worker-progress";
 export const ASR_MODEL_DOWNLOAD_PROGRESS_EVENT = "asr-model-download-progress";
+export const ONNX_ASR_MODEL = "iic/SenseVoiceSmall-onnx";
+export type SelectableAsrModel = typeof ONNX_ASR_MODEL;
 
 export const WORKER_PROGRESS_STAGES = [
   "waiting_input",
@@ -41,7 +43,6 @@ export const ASR_MODEL_DOWNLOAD_WIRE_STATUSES = [
 
 const PROGRESS_MESSAGE_MODELS = [
   "iic/SenseVoiceSmall",
-  "iic/speech_fsmn_vad_zh-cn-16k-common-pytorch",
   "iic/SenseVoiceSmall-onnx",
   "iic/speech_fsmn_vad_zh-cn-16k-common-onnx",
 ] as const;

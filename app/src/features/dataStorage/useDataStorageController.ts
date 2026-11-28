@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import * as client from "../../dataStorageClient";
 import { storageErrorCode, type CleanupPreview, type DirectorySelection, type MigrationPreview, type StorageErrorCode, type StorageState, type StorageOperation, type StoragePreflightKind, type StoragePreflightProgress } from "../../dataStorageProtocol";
 
-export type StorageEditorId = "transcript" | "draft" | "settings" | "collection" | "note" | "profile";
+export type StorageEditorId = "transcript" | "draft" | "collection" | "note" | "profile";
 export type StorageEditor = { id: StorageEditorId; dirty: boolean; saving: boolean; save?: () => Promise<unknown>; discard: () => void | Promise<void> };
 type Preparation = { busy: boolean };
 type PreflightRequest = { requestId: string; generation: number; kind: StoragePreflightKind; sequence: number; cancelled: boolean; registered: boolean; executionStarted?: boolean; cancellation?: Promise<void> };

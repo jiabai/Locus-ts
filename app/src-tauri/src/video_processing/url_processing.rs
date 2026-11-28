@@ -319,7 +319,7 @@ mod tests {
         let request = ProcessVideoWorkerRequest {
             contract_version: PROCESS_VIDEO_CONTRACT_VERSION,
             url: "https://xhslink.com/short?xsec_token=review-secret".to_string(),
-            asr_model: "iic/SenseVoiceSmall".to_string(),
+            asr_model: "iic/SenseVoiceSmall-onnx".to_string(),
         };
 
         let encoded = serialize_process_video_request(&request).expect("serialize request");
@@ -400,5 +400,17 @@ mod tests {
 
         assert_eq!(request.contract_version, PROCESS_VIDEO_CONTRACT_VERSION);
         assert_eq!(request.asr_model, "iic/SenseVoiceSmall-onnx");
+    }
+
+    #[test]
+    fn resolve_process_video_worker_request_rejects_retired_model() {
+        let request = ProcessVideoIpcRequest {
+            url: "https://www.douyin.com/video/7646789377271647540".to_string(),
+            asr_model: "iic/SenseVoiceSmall".to_string(),
+        };
+        assert_eq!(
+            resolve_process_video_worker_request(request).err().as_deref(),
+            Some("ASR_MODEL_UNSUPPORTED")
+        );
     }
 }

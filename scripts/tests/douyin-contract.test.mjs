@@ -90,6 +90,7 @@ test('douyin error codes and messages exist on both sides', async () => {
     'Douyin share page did not include videoInfoRes.',
     'Douyin share page did not include a playable item.',
     'Douyin item has no video.',
+    'Douyin rate limited the video stream probe.',
     'All Douyin fallback streams failed to download.',
     'Could not extract Douyin video ID from URL.',
   ]) {
@@ -150,7 +151,7 @@ test('reliable download keeps the same error codes and resumable set', async () 
     assert.ok(typescript.includes(code), `TypeScript 缺少失败码 ${code}`);
   }
   assert.ok(python.includes('{"DOWNLOAD_STALLED", "DOWNLOAD_INCOMPLETE"}'));
-  assert.ok(typescript.includes("'DOWNLOAD_STALLED',\n  'DOWNLOAD_INCOMPLETE',"));
+  assert.match(typescript, /'DOWNLOAD_STALLED',\r?\n  'DOWNLOAD_INCOMPLETE',/u);
   assert.ok(python.includes('VIDEO_CONTENT_TYPES = ("video/", "application/octet-stream")'));
   assert.ok(typescript.includes("['video/', 'application/octet-stream']"));
 });

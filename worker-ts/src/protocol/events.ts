@@ -68,10 +68,9 @@ export interface WorkerProgressEvent {
   readonly message_args?: Readonly<Record<string, string | number>>;
 }
 
-/** 线协议里允许出现的模型标识；与 Python `_ALLOWED_MODELS` 同一集合。 */
+/** 下载进度可报告转写模型、VAD 和 BPE 词表的来源仓库。 */
 const ALLOWED_MODEL_ARGS = new Set([
   'iic/SenseVoiceSmall',
-  'iic/speech_fsmn_vad_zh-cn-16k-common-pytorch',
   'iic/SenseVoiceSmall-onnx',
   'iic/speech_fsmn_vad_zh-cn-16k-common-onnx',
 ]);

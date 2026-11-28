@@ -99,8 +99,8 @@ const defaultResponses: Record<string, unknown> = {
   get_asr_model_status: {
     user_data_dir: "C:/Locus",
     default_output_dir: "C:/Locus/outputs",
-    asr_model: "iic/SenseVoiceSmall",
-    asr_model_dir: "C:/Locus/models/SenseVoiceSmall",
+    asr_model: "iic/SenseVoiceSmall-onnx",
+    asr_model_dir: "C:/Locus/models/onnx",
     asr_model_available: true,
     asr_model_source: "modelscope",
   },
@@ -121,10 +121,8 @@ const defaultResponses: Record<string, unknown> = {
   },
   get_llm_config: {
     output_dir: "C:/Locus/outputs",
-    asr_model: "iic/SenseVoiceSmall",
-    supported_asr_models: ["iic/SenseVoiceSmall", "iic/SenseVoiceSmall-onnx"],
+    asr_model: "iic/SenseVoiceSmall-onnx",
     config_path: "C:/Locus/app-settings.json",
-    asr_model_migrated: false,
   },
   list_llm_providers: {
     source: "managed",

@@ -11,6 +11,7 @@ import { copyFile, cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promis
 import { basename, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runWindowsOnnxSmoke } from "./smoke-windows-onnx.mjs";
 
 export const WORKER_TS_RESOURCE_DIR = "worker-ts";
 export const WORKER_TS_ENTRY = join("src", "cli.ts");
@@ -18,6 +19,49 @@ export const DENO_CONFIG_NAME = "deno.json";
 
 const ONNX_RUNTIME_PACKAGE = "onnxruntime-node";
 const ONNX_NATIVE_ROOT = join("bin", "napi-v6");
+// onnxruntime-node@1.29.0 的 x64 CPU binding 与 onnxruntime.dll 直接导入这些库。
+export const WINDOWS_ONNX_CRT_DLLS = [
+  "msvcp140.dll",
+  "msvcp140_1.dll",
+  "msvcp140_atomic_wait.dll",
+  "vcruntime140.dll",
+  "vcruntime140_1.dll",
+];
+
+async function findWindowsRedistRoot() {
+  if (process.env.VCToolsRedistDir) {
+    return process.env.VCToolsRedistDir;
+  }
+  const vswhere = join(
+    process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)",
+    "Microsoft Visual Studio", "Installer", "vswhere.exe",
+  );
+  const result = spawnSync(vswhere, [
+    "-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+    "-property", "installationPath", "-utf8",
+  ], { encoding: "utf8", windowsHide: true });
+  const installation = result.stdout?.trim();
+  if (result.status !== 0 || !installation) {
+    throw new Error("Cannot locate Visual Studio C++ Build Tools. Install the x64 C++ tools or set VCToolsRedistDir to their MSVC redistributable directory.");
+  }
+  const vc = join(installation, "VC");
+  const versionFile = join(vc, "Auxiliary", "Build", "Microsoft.VCRedistVersion.default.txt");
+  const version = (await readFile(versionFile, "utf8")).trim();
+  return join(vc, "Redist", "MSVC", version);
+}
+
+async function bundleWindowsOnnxCrt(nativeDir) {
+  const x64 = join(await findWindowsRedistRoot(), "x64");
+  const dirs = (await readdir(x64, { withFileTypes: true })).filter(
+    (entry) => entry.isDirectory() && /^Microsoft\.VC\d+\.CRT$/i.test(entry.name),
+  );
+  if (dirs.length !== 1) {
+    throw new Error(`Expected one release CRT directory under ${x64}, found ${dirs.length}.`);
+  }
+  for (const name of WINDOWS_ONNX_CRT_DLLS) {
+    await copyFile(join(x64, dirs[0].name, name), join(nativeDir, name));
+  }
+}
 
 /** 与 `build-installer.mjs` 的 target 闭集一致；平台目录按 onnxruntime-node 的布局对齐。 */
 export function onnxRuntimeTargetLayout(target) {
@@ -32,8 +76,7 @@ export function onnxRuntimeTargetLayout(target) {
 }
 
 /**
- * Windows 只留 CPU 推理真正加载的两个文件；`DirectML.dll`、`dxcompiler.dll` 与
- * `dxil.dll` 是 DirectML 路径的依赖，CPU 会话不需要，删掉可省约 60 MB。
+ * 从 Windows npm 包保留 CPU binding 和 ONNX Runtime，VC++ 运行库在组装时另行复制。
  * macOS 只留 binding 与 `libonnxruntime.*.dylib`（版本号随包升级变化，不写死）。
  */
 export function keepsOnnxNativeFile(target, name) {
@@ -237,6 +280,13 @@ export async function directorySize(root) {
 /** 供 `build-installer.mjs` 直接调用：组装 + 真实启动冒烟，一步完成。 */
 export async function prepareWorkerTsRuntime({ repoRoot, destination, target, denoBinary, cacheRoot }) {
   const { root, entry } = await assembleWorkerTsRuntime({ repoRoot, destination, target });
+  if (target === "windows-x64") {
+    const nativeDir = join(root, "node_modules", ONNX_RUNTIME_PACKAGE, ONNX_NATIVE_ROOT, "win32", "x64");
+    await bundleWindowsOnnxCrt(nativeDir);
+    await runWindowsOnnxSmoke({
+      denoBinary, workerRoot: root, cacheRoot, nativeDir, crtDllNames: WINDOWS_ONNX_CRT_DLLS,
+    });
+  }
   const stdout = runWorkerTsSmoke({ denoBinary, workerRoot: root, cacheRoot });
   return { root, entry, stdout, bytes: await directorySize(root) };
 }

@@ -46,6 +46,7 @@ import type { NoteMetadata } from "../../noteMetadata";
 import { normalizeWebPageInput, hasSourceText, closedWebOperationError } from "../../webPageProtocol";
 import { processWebPage, cancelWebPage, WebOperationCancelledError } from "../../webPageClient";
 import { IpcProtocolError } from "../../tauriIpcProtocol";
+import { ONNX_ASR_MODEL } from "../../desktopWorkerProtocol";
 
 type OpenAccountPanel = (notice?: UiMessage) => void;
 
@@ -68,7 +69,7 @@ const LOCAL_MEDIA_RESELECTION_ERROR_CODES = new Set([
 type UseTaskProcessingControllerOptions = {
   onResetTaskUi: () => void;
   onRetryStarted: () => void;
-  ensureAsrModelReady?: () => Promise<"iic/SenseVoiceSmall" | "iic/SenseVoiceSmall-onnx" | null>;
+  ensureAsrModelReady?: () => Promise<boolean>;
   modelDownloadActive?: boolean;
   processBlockerMessage: (account: AccountStatus) => UiMessage;
   aiBlockerMessage: (account: AccountStatus) => UiMessage;
@@ -305,12 +306,10 @@ export function useTaskProcessingController({
       const isWeb = prepared.submission.kind === "url" && !normalizeSubmitUrl(prepared.submission.url);
       let detachLifetimeAbort: (() => void) | undefined;
       try {
-        const asrModel = isWeb ? "iic/SenseVoiceSmall-onnx" : ensureAsrModelReady
-          ? await ensureAsrModelReady()
-          : "iic/SenseVoiceSmall-onnx";
+        const modelReady = isWeb || !ensureAsrModelReady || await ensureAsrModelReady();
         if (
           !isActive() ||
-          !asrModel ||
+          !modelReady ||
           operationIdRef.current !== previousOperationId ||
           submissionClaimRef.current !== claim
         ) {
@@ -354,12 +353,11 @@ export function useTaskProcessingController({
             : prepared.submission.kind === "url"
             ? await processVideo(
                 prepared.submission.url,
-                asrModel,
                 undefined,
                 onProgress,
               )
             : await processLocalMedia(
-                { selectionToken: prepared.submission.selectionToken, asrModel },
+                { selectionToken: prepared.submission.selectionToken, asrModel: ONNX_ASR_MODEL },
                 undefined,
                 onProgress,
               );

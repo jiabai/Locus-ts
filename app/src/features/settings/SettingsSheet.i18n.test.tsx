@@ -110,8 +110,6 @@ function controller(
   return {
     settingsOpen: true,
     settingsCategory: category,
-    settingsDraft: { asrModel: "iic/SenseVoiceSmall", outputDir: "D:/Locus/output" },
-    settingsSupportedAsrModels: ["iic/SenseVoiceSmall"],
     settingsConfigPath: "D:/Locus/app-data/.env",
     audioReviewCacheUsage: {
       sizeBytes: 2048,
@@ -125,9 +123,7 @@ function controller(
     diagnosticExportBusy: false,
     diagnosticExportNotice: null,
     closeSettings: vi.fn(),
-    submitSettings: vi.fn(),
     setSettingsCategory: vi.fn(),
-    updateSettingsDraft: vi.fn(),
     clearAudioReviewCacheFromSettings: vi.fn(),
     clearProfileFromSettings: vi.fn(),
     locateSettingsConfigFile: vi.fn(),
@@ -149,9 +145,8 @@ function renderSettings(
       controller={controller(category, options.controller)}
       asrModelStatus={{
         available: true,
-        modelDir: "D:/Locus/models/SenseVoiceSmall",
+        modelDir: "D:/Locus/models/onnx",
       } as never}
-      modelDownloadActive={false}
       onOpenProfileEditorFromSettings={vi.fn()}
       locale={locale}
     />,
@@ -189,7 +184,7 @@ describe("settings localization", () => {
     expect(markup).toContain(`>${nav}</span>`);
     expect(markup).toContain(`>${heading}</h3>`);
     expect(markup).toContain(`>${output}</span>`);
-    expect(markup).toContain("SenseVoice Small");
+    expect(markup).toContain("SenseVoiceSmall-ONNX");
     expect(markup).toContain('class="data-storage-setting"');
     expect(markup).not.toContain('value="D:/Locus/output"');
   });
@@ -206,7 +201,7 @@ describe("settings localization", () => {
     await initializeI18n("en-US");
 
     const markup = renderSettings("en-US", "basic", {
-      controller: { settingsNotice: uiMessage("settings.notice.saved") },
+      controller: { settingsNotice: uiMessage("settings.notice.cacheCleared") },
     });
 
     expect(markup).toContain('class="action-notice inline-notice" role="status"');
@@ -233,7 +228,7 @@ describe("settings localization", () => {
     },
   );
 
-  test("keeps diagnostics export separate from settings submit while busy", async () => {
+  test("disables diagnostics export while busy", async () => {
     await initializeI18n("en-US");
     const markup = renderSettings("en-US", "advanced", {
       controller: { diagnosticExportBusy: true },
@@ -241,23 +236,19 @@ describe("settings localization", () => {
 
     expect(markup).toContain('type="button" class="secondary-button" disabled="" aria-busy="true"');
     expect(markup).toContain("Exporting diagnostics");
-    expect(markup).not.toContain('type="submit" form="settings-form"><span>Export diagnostics');
-    expect(markup).toContain('id="settings-form"');
   });
 
   test("calls diagnostics export when the Advanced action is clicked", async () => {
     await initializeI18n("en-US");
     const exportDiagnostics = vi.fn();
-    const submitSettings = vi.fn();
 
     renderSettings("en-US", "advanced", {
-      controller: { exportDiagnostics, submitSettings },
+      controller: { exportDiagnostics },
     });
 
     await clickRenderedButton(getDiagnosticExportButton());
 
     expect(exportDiagnostics).toHaveBeenCalledTimes(1);
-    expect(submitSettings).not.toHaveBeenCalled();
   });
 
   test("does not dispatch duplicate clicks while diagnostics export is busy", async () => {

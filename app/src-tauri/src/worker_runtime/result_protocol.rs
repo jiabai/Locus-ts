@@ -6,7 +6,6 @@ use std::collections::HashMap;
 pub(crate) const WORKER_PROTOCOL_VIOLATION: &str = "WORKER_PROTOCOL_VIOLATION";
 pub(crate) const WORKER_PROTOCOL_MESSAGE: &str = "Worker result violated the terminal protocol.";
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
-const DEFAULT_ASR_MODEL: &str = "iic/SenseVoiceSmall";
 const MODEL_DOWNLOAD_FAILED_MESSAGE: &str = "ASR model download failed.";
 const MODEL_ARCHIVE_INVALID_MESSAGE: &str = "Downloaded ASR model archive was invalid.";
 
@@ -357,10 +356,6 @@ pub(crate) enum ModelDownloadTerminalResult {
 pub(crate) struct StorageValidationTerminalResult {
     pub(crate) schema_version: u8,
     pub(crate) ready_models: Vec<String>,
-    pub(crate) component_state: String,
-    #[serde(deserialize_with = "deserialize_required_nullable")]
-    pub(crate) component_fingerprint: Option<String>,
-    pub(crate) component_imported: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -441,14 +436,8 @@ pub(crate) fn parse_terminal_result(
         WorkerOperation::StorageValidation => {
             let value: StorageValidationTerminalResult = serde_json::from_str(line)
                 .map_err(|_| TerminalResultError::Invalid)?;
-            if value.schema_version != 1
-                || value.ready_models.len() > 2
-                || value.ready_models.iter().any(|model| !crate::SUPPORTED_ASR_MODELS.contains(&model.as_str()))
-                || value.ready_models.iter().collect::<std::collections::HashSet<_>>().len() != value.ready_models.len()
-                || !["ready", "missing", "stale", "ungated"].contains(&value.component_state.as_str())
-                || value.component_fingerprint.as_ref().is_some_and(|v| v.trim().is_empty() || v.len() > 256)
-                || value.component_state == "ready" && value.component_fingerprint.is_none()
-                || value.component_imported && value.component_state != "ready"
+            if value.schema_version != 2
+                || !crate::data_storage_validation::valid_stored_models(&value.ready_models)
             {
                 return Err(TerminalResultError::Invalid);
             }
@@ -521,8 +510,7 @@ mod storage_validation_tests {
     #[test]
     fn storage_probe_requires_its_own_closed_result_family() {
         let result = serde_json::json!({
-            "schema_version": 1, "ready_models": [], "component_state": "missing",
-            "component_fingerprint": null, "component_imported": false,
+            "schema_version": 2, "ready_models": [crate::DEFAULT_ASR_MODEL],
         });
         let bytes = serde_json::to_vec(&result).unwrap();
         assert!(matches!(parse_terminal_result(WorkerOperation::StorageValidation, &bytes),
@@ -530,9 +518,9 @@ mod storage_validation_tests {
         assert!(parse_terminal_result(WorkerOperation::DownloadAsrModel, &bytes).is_err());
         for (key, value) in [
             ("extra", serde_json::json!(true)),
-            ("schema_version", serde_json::json!(2)),
+            ("schema_version", serde_json::json!(1)),
             ("ready_models", serde_json::json!(["other-model"])),
-            ("component_imported", serde_json::json!(true)),
+            ("ready_models", serde_json::json!([crate::DEFAULT_ASR_MODEL, crate::DEFAULT_ASR_MODEL])),
         ] {
             let mut changed = result.clone(); changed[key] = value;
             assert!(parse_terminal_result(WorkerOperation::StorageValidation,
@@ -769,7 +757,7 @@ fn parse_model_download_result(
         serde_json::from_str(line).map_err(|_| TerminalResultError::Invalid)?;
     match raw {
         RawModelDownloadTerminalResult::Completed(completed) => {
-            if completed.status != "completed" || completed.model != DEFAULT_ASR_MODEL {
+            if completed.status != "completed" || !crate::SUPPORTED_ASR_MODELS.contains(&completed.model.as_str()) {
                 return Err(TerminalResultError::Invalid);
             }
             Ok(ModelDownloadTerminalResult::Completed {
@@ -1158,7 +1146,7 @@ mod tests {
 
     #[test]
     fn model_download_results_are_closed_and_use_fixed_messages() {
-        let completed = json!({"status": "completed", "model": "iic/SenseVoiceSmall"});
+        let completed = json!({"status": "completed", "model": "iic/SenseVoiceSmall-onnx"});
         assert!(matches!(
             parse_terminal_result(
                 WorkerOperation::DownloadAsrModel,
@@ -1192,9 +1180,10 @@ mod tests {
         let invalid_values = [
             json!({
                 "status": "completed",
-                "model": "iic/SenseVoiceSmall",
+                "model": "iic/SenseVoiceSmall-onnx",
                 "model_dir": "C:/review-secret"
             }),
+            json!({"status": "completed", "model": "iic/SenseVoiceSmall"}),
             json!({"status": "completed", "model": "other/model"}),
             json!({
                 "status": "failed",

@@ -113,6 +113,7 @@ def _probe_play_addr_candidates(
         return []
 
     candidates: list[DouyinStreamCandidate] = []
+    rate_limited = False
     for quality in PLAY_QUALITIES:
         probe_url = build_play_url(uri, quality)
         probe_headers = public_headers({"Range": "bytes=0-1"})
@@ -123,6 +124,9 @@ def _probe_play_addr_candidates(
                 timeout_seconds=timeout_seconds,
             )
         except Exception:  # noqa: BLE001 - a failed probe just removes this candidate
+            continue
+        if response.status == 429:
+            rate_limited = True
             continue
         size_bytes = _parse_content_range_total(_header(response.headers, "Content-Range"))
         if (
@@ -138,6 +142,10 @@ def _probe_play_addr_candidates(
                 size_bytes=size_bytes,
                 headers=public_headers(),
             )
+        )
+    if not candidates and rate_limited:
+        raise DouyinFallbackError(
+            "DOUYIN_RATE_LIMITED", "Douyin rate limited the video stream probe."
         )
     return candidates
 

@@ -1,9 +1,21 @@
 import { describe, expect, test } from "vitest";
 
 import { initializeI18n } from "./i18n";
-import { llmProbeMessage, renderUiMessage, uiMessage } from "./uiMessage";
+import { asrSettingsErrorMessage, llmProbeMessage, renderUiMessage, uiMessage } from "./uiMessage";
 
 describe("semantic UI messages", () => {
+  test("explains unsupported configured ASR models in all three locales", async () => {
+    await initializeI18n("en-US");
+    for (const failure of ["ASR_MODEL_UNSUPPORTED", new Error("ASR_MODEL_UNSUPPORTED")]) {
+      const message = asrSettingsErrorMessage(failure, "settings.notice.loadFailed");
+      for (const locale of ["en-US", "zh-CN", "zh-TW"] as const) {
+        expect(renderUiMessage(locale, message)).toContain("iic/SenseVoiceSmall-onnx");
+      }
+    }
+    expect(asrSettingsErrorMessage("EACCES", "settings.notice.loadFailed"))
+      .toEqual(uiMessage("settings.notice.loadFailed"));
+  });
+
   test("re-renders one descriptor in the requested locale", async () => {
     await initializeI18n("zh-CN");
     const message = uiMessage("bootstrap.preferencesReadFailed");

@@ -14,18 +14,22 @@ import {FetchDouyinHttpClient} from '../src/sources/douyin/transport.ts';
 const AWEME_ID = '7524373044106677544';
 const PAYLOAD = Buffer.from('0123456789');
 
-function sharePageHtml(mediaUrl) {
+function declaredVideo(mediaUrl) {
+  return {bit_rate: [{
+    gear_name: '1080p',
+    data_size: PAYLOAD.length,
+    play_addr: {url_list: [mediaUrl]},
+  }]};
+}
+
+function sharePageHtml(video) {
   return `<html><script>window._ROUTER_DATA = ${JSON.stringify({
     loaderData: {
       'video_(id)/page': {
         videoInfoRes: {
           item_list: [{
             aweme_id: AWEME_ID,
-            video: {bit_rate: [{
-              gear_name: '1080p',
-              data_size: PAYLOAD.length,
-              play_addr: {url_list: [mediaUrl]},
-            }]},
+            video,
           }],
         },
       },
@@ -33,8 +37,8 @@ function sharePageHtml(mediaUrl) {
   })};</script></html>`;
 }
 
-async function startServer() {
-  const seen = {cookies: [], ranges: []};
+async function startServer(probeStatuses) {
+  const seen = {cookies: [], ranges: [], probeRanges: []};
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
     if (url.pathname.startsWith('/share/video/')) {
@@ -42,7 +46,21 @@ async function startServer() {
         'Content-Type': 'text/html',
         'Set-Cookie': 'ttwid=abc123; Path=/; HttpOnly',
       });
-      response.end(sharePageHtml(`http://127.0.0.1:${server.address().port}/media.mp4`));
+      const video = probeStatuses
+        ? {play_addr: {uri: 'test-video'}}
+        : declaredVideo(`http://127.0.0.1:${server.address().port}/media.mp4`);
+      response.end(sharePageHtml(video));
+      return;
+    }
+    if (url.pathname === '/aweme/v1/play/' && probeStatuses) {
+      seen.probeRanges.push(request.headers.range);
+      const status = probeStatuses[url.searchParams.get('ratio')] ?? 404;
+      if (status === 206) {
+        response.writeHead(302, {Location: '/media.mp4'});
+      } else {
+        response.writeHead(status);
+      }
+      response.end();
       return;
     }
     if (url.pathname === '/media.mp4') {
@@ -57,13 +75,14 @@ async function startServer() {
         response.end(PAYLOAD);
         return;
       }
-      const start = Number.parseInt(range.replace(/bytes=(\d+)-/u, '$1'), 10);
-      const slice = PAYLOAD.subarray(start);
+      const [first, last] = range.slice('bytes='.length).split('-');
+      const start = Number(first);
+      const end = last === '' ? PAYLOAD.length - 1 : Number(last);
       response.writeHead(206, {
         'Content-Type': 'video/mp4',
-        'Content-Range': `bytes ${start}-${PAYLOAD.length - 1}/${PAYLOAD.length}`,
+        'Content-Range': `bytes ${start}-${end}/${PAYLOAD.length}`,
       });
-      response.end(slice);
+      response.end(PAYLOAD.subarray(start, end + 1));
       return;
     }
     response.writeHead(404);
@@ -188,11 +207,40 @@ test('a 429 share page reports DOUYIN_RATE_LIMITED after the retries', async () 
   }
 });
 
+for (const [label, probeStatuses, errorCode] of [
+  ['all probes rate limited',
+    {'1080p': 429, '720p': 429, '540p': 429, '480p': 429, '360p': 429}, 'DOUYIN_RATE_LIMITED'],
+  ['one probe rate limited, all others missing', {'1080p': 429}, 'DOUYIN_RATE_LIMITED'],
+  ['all probes missing', {}, 'DOUYIN_NO_PLAYABLE_STREAM'],
+  ['playable stream after a rate limited probe', {'1080p': 429, '720p': 206}, null],
+]) {
+  test(`play_addr.uri Range probes: ${label}`, async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'locus-douyin-probe-'));
+    const {server, seen, port} = await startServer(probeStatuses);
+    try {
+      const download = downloadDouyinVideo(`https://www.douyin.com/video/${AWEME_ID}`,
+        root, {httpClient: new LocalShareClient(port)});
+      if (errorCode) {
+        await assert.rejects(download, {code: errorCode});
+        assert.deepEqual(seen.ranges, []);
+      } else {
+        assert.deepEqual(await readFile(await download), PAYLOAD);
+        assert.deepEqual(seen.ranges, ['bytes=0-1', '']);
+      }
+      assert.deepEqual(seen.probeRanges, Array(5).fill('bytes=0-1'));
+    } finally {
+      server.closeAllConnections();
+      server.close();
+      await rm(root, {recursive: true, force: true});
+    }
+  });
+}
+
 test('a 429 media stream reports DOUYIN_RATE_LIMITED instead of a generic failure', async () => {
   const client = {
     async get() {
       return {status: 200, headers: {}, url: '',
-        body: Buffer.from(sharePageHtml('https://cdn.example/media.mp4'))};
+        body: Buffer.from(sharePageHtml(declaredVideo('https://cdn.example/media.mp4')))};
     },
     async downloadToPath() {
       throw new SafeDownloadError('DOWNLOAD_RATE_LIMITED',

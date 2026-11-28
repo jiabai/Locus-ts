@@ -272,7 +272,7 @@ mod tests {
             &state,
             json!({
                 "selectionToken": view.selection_token(),
-                "asrModel": "iic/SenseVoiceSmall"
+                "asrModel": "iic/SenseVoiceSmall-onnx"
             }),
         )
         .expect("prepare local request");
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(payload["media_kind"], "video");
         assert_eq!(payload["safe_display_name"], "Interview.WMV");
         assert_eq!(payload["source_extension"], "wmv");
-        assert_eq!(payload["asr_model"], "iic/SenseVoiceSmall");
+        assert_eq!(payload["asr_model"], "iic/SenseVoiceSmall-onnx");
         assert!(!format!("{prepared:?}").contains(&root.to_string_lossy().to_string()));
 
         fs::remove_dir_all(root).expect("remove temp dir");

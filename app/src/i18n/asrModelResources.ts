@@ -1,17 +1,19 @@
+const modelDisplayName = "SenseVoiceSmall-ONNX (≈ 230 MB)";
+
 export const asrModelResources = {
   "zh-CN": {
+    modelDisplayName,
     guide: {
       ariaLabel: "为本任务准备 ASR 模型",
       eyebrow: "ASR 模型",
       title: "正在为本任务准备模型",
       close: "关闭本任务的模型准备",
-      privacy: "ASR 在本机运行。此任务所选的模型将保存到本机缓存；准备完成后可离线转写。",
-      defaultModelNotice: "默认模型为 ONNX 版，运行时随安装包提供。",
+      privacy: "语音识别在本机运行。模型下载到本机后，即可离线转写。",
       status: {
         ready: "已就绪",
         missing: "需要下载",
       },
-      sourceLabel: "来源：{{source}}",
+      sourceLabel: "来源：ModelScope",
       storageLabel: "保存位置：{{modelDir}}",
       downloadProgressAria: "本任务的 ASR 模型准备进度",
       stalled: "下载进度暂时没有变化，ModelScope 可能响应较慢。可以继续等待，或取消后稍后重试。",
@@ -27,12 +29,7 @@ export const asrModelResources = {
         exporting: "正在导出诊断信息…",
       },
     },
-    source: {
-      modelScope: "ModelScope",
-      customUrl: "自定义下载源",
-    },
     notice: {
-      taskModelRequired: "此任务需要准备所选 ASR 模型。模型会保存到：{{modelDir}}",
       cancelled: "模型下载已取消。已下载的模型文件会保留，以便下次继续。",
       available: "ASR 模型已可用，后续转写会使用本地缓存。",
       incomplete: "模型下载未完成，请稍后重试。",
@@ -47,18 +44,18 @@ export const asrModelResources = {
     },
   },
   "zh-TW": {
+    modelDisplayName,
     guide: {
       ariaLabel: "為本任務準備 ASR 模型",
       eyebrow: "ASR 模型",
       title: "正在為本任務準備模型",
       close: "關閉本任務的模型準備",
-      privacy: "ASR 在本機執行。此任務所選的模型將儲存到本機快取；準備完成後即可離線轉寫。",
-      defaultModelNotice: "預設模型為 ONNX 版，執行階段隨安裝包提供。",
+      privacy: "語音辨識在本機執行。模型下載至本機後，即可離線轉寫。",
       status: {
         ready: "已就緒",
         missing: "需要下載",
       },
-      sourceLabel: "來源：{{source}}",
+      sourceLabel: "來源：ModelScope",
       storageLabel: "儲存位置：{{modelDir}}",
       downloadProgressAria: "本任務的 ASR 模型準備進度",
       stalled: "下載進度暫時沒有變化，ModelScope 可能回應較慢。可以繼續等待，或取消後稍後重試。",
@@ -74,12 +71,7 @@ export const asrModelResources = {
         exporting: "正在匯出診斷資訊…",
       },
     },
-    source: {
-      modelScope: "ModelScope",
-      customUrl: "自訂下載來源",
-    },
     notice: {
-      taskModelRequired: "此任務需要準備所選 ASR 模型。模型將儲存至：{{modelDir}}",
       cancelled: "模型下載已取消。已下載的模型檔案會保留，方便下次繼續。",
       available: "ASR 模型已可使用，後續轉寫會使用本機快取。",
       incomplete: "模型下載尚未完成，請稍後重試。",
@@ -94,18 +86,18 @@ export const asrModelResources = {
     },
   },
   "en-US": {
+    modelDisplayName,
     guide: {
       ariaLabel: "Preparing ASR model for this task",
       eyebrow: "ASR Model",
       title: "Preparing Model for This Task",
       close: "Close task model preparation",
-      privacy: "ASR runs locally. The model selected for this task is saved in the local cache; after it is prepared, transcription works offline.",
-      defaultModelNotice: "The default model is the ONNX build; its runtime ships with the installer.",
+      privacy: "Speech recognition runs on this device. Once the model is downloaded, you can transcribe offline.",
       status: {
         ready: "Ready",
         missing: "Download Required",
       },
-      sourceLabel: "Source: {{source}}",
+      sourceLabel: "Source: ModelScope",
       storageLabel: "Saved to: {{modelDir}}",
       downloadProgressAria: "ASR model preparation progress for this task",
       stalled: "Download progress has paused. ModelScope may be responding slowly; wait or cancel the download and try again later.",
@@ -121,12 +113,7 @@ export const asrModelResources = {
         exporting: "Exporting diagnostics…",
       },
     },
-    source: {
-      modelScope: "ModelScope",
-      customUrl: "Custom download source",
-    },
     notice: {
-      taskModelRequired: "Prepare the ASR model selected for this task. It will be saved to: {{modelDir}}",
       cancelled: "The model download was cancelled. Downloaded files were kept so it can resume later.",
       available: "The ASR model is ready. Future transcriptions will use the local cache.",
       incomplete: "The model download did not finish. Try again later.",

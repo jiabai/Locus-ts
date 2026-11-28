@@ -9,12 +9,6 @@ import {ASRUnsupportedModelError} from './errors.ts';
 export const SUPPORTED_ASR_MODELS = ['iic/SenseVoiceSmall-onnx'] as const;
 export type SupportedAsrModel = (typeof SUPPORTED_ASR_MODELS)[number];
 
-/** 历史数据里的旧模型标识：可读取，但作为新任务输入必须拒绝。 */
-export const LEGACY_ASR_MODELS = [
-  'iic/SenseVoiceSmall',
-  'iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404',
-] as const;
-
 export const DEFAULT_ASR_LANGUAGE = 'Chinese';
 
 export interface TranscriptSegment {
@@ -48,13 +42,6 @@ export interface Transcriber {
 export function assertSupportedModel(model: string): SupportedAsrModel {
   if ((SUPPORTED_ASR_MODELS as readonly string[]).includes(model)) {
     return model as SupportedAsrModel;
-  }
-  if ((LEGACY_ASR_MODELS as readonly string[]).includes(model)) {
-    // 旧标识只用于读取历史记录；悄悄映射到 ONNX 会让用户以为目标模型没变。
-    throw new ASRUnsupportedModelError(
-      'Legacy ASR model is only readable in historical tasks and cannot be used for new tasks.',
-      model,
-    );
   }
   throw new ASRUnsupportedModelError('Unsupported ASR model.', model);
 }

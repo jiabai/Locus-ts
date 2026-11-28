@@ -178,7 +178,7 @@ fn lifecycle_log_details_exclude_command_request_paths_and_worker_content() {
 fn model_diagnostic_does_not_change_structured_stdout_terminal_result() {
     let output = Output {
         status: exit_status(0),
-        stdout: br#"{"status":"completed","model":"iic/SenseVoiceSmall"}"#.to_vec(),
+        stdout: br#"{"status":"completed","model":"iic/SenseVoiceSmall-onnx"}"#.to_vec(),
         stderr: Vec::new(),
     };
 

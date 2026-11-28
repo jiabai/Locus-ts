@@ -89,10 +89,9 @@ test("display names are treated as the untrusted strings they are", () => {
 });
 
 test("only the closed model set is accepted", () => {
-  // PyTorch 标识仍在契约闭集里（宿主可能传），由管线按「本 worker 不支持」拒止。
-  assert.equal(
-    parseProcessLocalMediaRequest({ ...VALID, asr_model: "iic/SenseVoiceSmall" }).asrModel,
-    "iic/SenseVoiceSmall",
+  assert.throws(
+    () => parseProcessLocalMediaRequest({ ...VALID, asr_model: "iic/SenseVoiceSmall" }),
+    /invalid/,
   );
   assert.throws(
     () => parseProcessLocalMediaRequest({ ...VALID, asr_model: "iic/Unknown" }),

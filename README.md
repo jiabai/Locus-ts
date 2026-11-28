@@ -61,7 +61,7 @@ Honest boundary: Locus is not a feature-for-feature clone. It covers the *source
 - Local notebook with a sidebar (Home / Notes / Collections / Artifacts), pinned notes, search, rename, collections, and export.
 - Video download through `yt-dlp` with focused Douyin / Xiaohongshu / Bilibili fallbacks and a 20-minute per-download budget; valid Xiaohongshu platform subtitles are reused instead of running ASR.
 - Web pages loaded in a system WebView and saved as local Markdown with source URL and extraction time.
-- Selectable local ASR models (SenseVoiceSmall-ONNX default; PyTorch optional with an on-demand ~140 MB runtime).
+- Local transcription uses SenseVoiceSmall-ONNX. The first media task downloads any missing model files.
 - Separately confirmed AI steps — summary, mindmap, insight topics, transcript dissection, platform-style draft — through server-managed LLM checkout and quota. A failed AI step leaves the transcript intact and can be retried alone.
 - Automatic LLM note titles, a per-user Web dashboard with email-OTP login, and a local-only diagnostic export.
 - Windows installer preflight for free space and writability, with a step log at `%TEMP%\install.log`.
