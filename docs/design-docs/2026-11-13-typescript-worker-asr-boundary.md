@@ -1,6 +1,6 @@
 # TypeScript worker 的 ASR 适配边界
 
-状态：接口、唯一适配器与模型准备已落地在 `worker-ts/src/asr/`，产物写入尚未实现。产品范围见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`，任务和验收见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md`。当前生产代码仍为 Python。
+桌面端使用 `worker-ts/src/asr/` 准备模型和转写音频。`worker-ts/src/artifacts/` 写入文字稿，`worker-ts/src/tasks/` 管理任务清单。Python ONNX 实现提供跨语言测试基准。参见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)和[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)。
 
 ## 代码位置
 
@@ -141,12 +141,7 @@ Python 基线的数值一致性、CTC 解码结果、VAD 的逐块张量与缓�
 CER 分别为 `23.64%` 与 `23.48%`，增量 `−0.159pp`（门槛 `0.5pp`）；唯一人工校对真值用例两侧均为
 `1.92%`、编辑距离同为 11 字；146 段中 99 段文本完全相同，75 个差异字符为多字 23 / 漏字 23 / 替换 29。
 参考与主候选互比 CER 达 `23.64%`，其中中英混合窗口超出中文参考词表能力，报告须同时给出参考噪声基准。
-静态依赖检查确保任务流程不直接依赖具体模型库；完整质量和三平台门槛以执行计划为准。
+静态依赖检查要求任务流程通过 ASR 公共接口调用模型。Windows x64 与 macOS Apple Silicon 的质量和打包验收条件见执行计划。
 不得通过假模型或模拟推理结果代替真实模型验证。
 
-2026-11-14 落地后的验证状态：接口、错误码映射、闭集模型拒止、无语音、模型缺失/损坏、非法音频与
-VAD 非法事件流已有单测（`worker-ts/tests/`，不需要模型）；端到端结构与文本由
-`scripts/asr-verification/run.mjs` 对固定 fixture 判定（3 例，CER `0.000%`）。仍未覆盖真实注入的
-失败路径：单段识别失败（需要构造坏块）、`dispose()` 后复用（有断言但未在真实会话上跑过）、进程树
-取消（属 Rust 宿主）。模型准备与产物写入模块尚未开始，因此「按需下载失败」「产物写入失败」两类
-语义目前只有设计描述。
+固定音频的端到端检查见 `scripts/asr-verification/run.mjs`，包括两个语音样本的分段及文字、一个静音样本的错误码。模型下载失败与取消见 `worker-ts/tests/model-download.test.mjs`。文字稿写入和事务恢复分别见 `worker-ts/tests/transcript-artifacts.test.mjs` 和 `worker-ts/tests/task-transaction.test.mjs`。真实会话内的单段推理失败、释放后复用及 Rust 终止进程树需要独立验证。

@@ -6,12 +6,19 @@ Start with the project-level [README](../README.md) for product scope, release d
 
 ## Common Commands
 
+Run these commands from the repository root in PowerShell.
+
 ```powershell
-(cd app && npm install)
+Push-Location app
+npm ci
+Pop-Location
 npm --prefix app test
+npm --prefix app run lint
 npm --prefix app run build
 npm --prefix app run tauri -- build --no-bundle
 ```
+
+For native development with worker changes, prepare the bundled Deno and media tools using the repository's installer build script. Then run `npm --prefix app run tauri:dev:fresh-worker` to copy the current TypeScript worker into the desktop resources and start Tauri.
 
 ## Recommended IDE Setup
 

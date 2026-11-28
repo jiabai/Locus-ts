@@ -13,7 +13,8 @@
 - Cancellation confirmation invokes the existing owner and waits for the native terminal result.
   Disable the action while cancelling; a failed cancellation resumes the existing task state.
   Retry resubmits the current composer source through account/model and Collection checks.
-- Automatic title generation identifies its cloud operation and one-Credit cost. Saved text stays
+- The media processing workspace shows the cloud title operation and its managed price of one AI Credit.
+  The same copy currently appears when BYOK is selected. Saved text stays
   readable below the task composition, using a keyed reader container that remains mounted when
   title generation completes, fails, or is cancelled. Completed/restored notes use the existing
   reading workspace without a local-completion banner. Existing title-recovery notices remain.
@@ -26,7 +27,7 @@
   URLs, webpage URLs and native-authorized media files. Webpage routing precedes ASR readiness;
   its visible stages are Loading webpage → Extracting article → Saving note, with all three locales.
   The form and workspace accessibility labels include webpage notes. A recognized webpage input
-  shows local-save and explicit-AI-billing copy; the media title-generation notice stays with media.
+  shows local-save and explicit-AI-billing copy.
 - Webpage submission enters the loading stage directly and uses the system WebView in an
   independent native helper. Missing/unsupported system capabilities use the existing failure
   state with translated recovery guidance. There is no webpage component preparation/download
@@ -64,9 +65,9 @@
   controls, 12/13px path assistance, the shared neutral sheet styles and a full-path tooltip.
   Long paths truncate within the row and wrap safely in details. The existing Cache category
   retains playback-cache management.
-- Change opens the native folder picker and never submits Save configuration. Ordinary configuration
-  saving manages the ASR model. Selecting a folder alone changes no active location; explicit
-  migration confirmation follows the reviewed source/target inventory and space requirements.
+- Change opens the native folder picker. The Basic category shows the installed state of the
+  ONNX model. Changing the storage location requires a separate confirmation after reviewing
+  the source, destination, inventory and space requirements.
 - Preparing pauses new data actions and playback while already-started processing, title generation,
   automatic Collection membership, downloads and save/refresh work finish. Each dirty transcript,
   draft, name, Collection, setting or Inspiration Profile session supplies its own real Save and
@@ -79,15 +80,12 @@
   restart verification. Interrupted Prepared operations reopen a real confirmation preview;
   resumable cancelled copies require explicit continuation and source revalidation. A recovered
   legacy-source ambiguity opens a native location picker without guessing the source directory.
-- An installed app update completes its restart before a migration begins. Updates, normal close
-  and storage restart follow native storage protection. The UI explains waiting, required restart,
-  recovery and actual failure without marking an unfinished operation complete.
-- Installed-update restart remains required after a failed relaunch. Ordinary close waits for the
-  complete processing/title/Collection and save/refresh chains. Transcript inputs stay disabled
-  during their real save, including when migration preparation has been cancelled.
-- Normal/update relaunch calls guarded `restart_application`; storage completion uses its guarded
-  storage restart command. Native preparation pauses new data work and releases the configuration
-  process lock before restart. The process plugin is not registered.
+- Normal close and storage restart follow native storage protection. The UI shows which operation
+  is pending, when restart is required and how to resume after a failure. Ordinary close waits for
+  processing, title generation, Collection changes and pending saves. Transcript inputs stay
+  disabled during a save, including when migration preparation has been cancelled.
+- Storage completion uses its guarded restart command. Native preparation pauses new data work
+  and releases the configuration process lock before restart.
 - Locale initializes before the storage gate. Startup mounts notes, Collections and task views only
   after native Ready. Offline, invalid or replaced storage shows recovery with Check again and
   Locate existing data actions. A browser without the native bridge explains local storage
@@ -123,15 +121,14 @@
 
 ## Note titles
 
-- Before a new note is submitted, the composer explains that a transcript sample will go to the
-  cloud LLM after transcription and each title attempt costs one additional AI Credit. File selection
-  alone starts no generation. The disclosure is connected to the input and submit control for accessibility.
+- The media composer shows supported sources. Title generation and its managed price appear in the
+  processing workspace after submission. Choosing a file alone opens no generation request.
 - Title generation follows local transcript persistence as a visible cancellable phase. The saved
   transcript remains readable; competing AI-generation actions are disabled until that phase finishes.
 - Failed, cancelled, or interrupted title generation keeps the note available and shows a title-specific
   retry action with the cloud/cost disclosure. The request retains its captured output language.
 - Saved titles are consistent in sidebar history, Notes, Collection, Artifacts, history management,
-  the task toolbar, and dissection confirmation. Transcript previews remain separate. Titleless legacy
+  the reading workspace header, and dissection confirmation. Transcript previews remain separate. Titleless legacy
   notes keep their existing labels, and opening a view performs no title generation.
 
 ## Sidebar and Home
@@ -198,7 +195,7 @@
 
 - A worker timeout or persistence-recovery failure must leave the current busy state and present one
   concise localized explanation plus the next safe action. Do not ask ordinary users to inspect
-  JSON, find a PID, kill Python manually, edit task files, or choose between rollback files.
+  JSON, find a PID, terminate a worker manually, edit task files, or choose between rollback files.
 - Distinguish explicit cancellation, idle timeout, absolute execution timeout, save failure, and
   recovery failure. Do not collapse them into “unknown error” when a stable code exists.
 - Process timeout offers retry/new-task behavior after the runtime confirms process-tree cleanup.
@@ -386,8 +383,7 @@
   lists. Only `.history-list` scrolls when content exceeds the available height; tests must not
   assign a fixed sheet height to manufacture layout evidence.
 - The account control is fixed at the sidebar bottom. Notes exposes saved local notes, its section plus
-  starts a new note, and Settings remains in the bottom account menu. The temporary update
-  action remains separate from persistent navigation.
+  starts a new note, and Settings opens from the bottom account menu.
 - Short transcript content does not change the local workspace height strategy and must not be
   padded with decorative or equal-height filler.
 - A History row with deletion support is a neutral card container containing sibling restore and
@@ -410,15 +406,15 @@
 - The main task workflow should not add a new diagnostic panel for normal use.
 - Failure copy remains concise and actionable in the existing result workspace.
 - Local desktop logs are support evidence, not a result tile, export action, or task artifact.
-- When a support flow asks for diagnostics later, it should point to the app-local log path rather than asking users to inspect bundled resources.
+- Settings → Advanced provides a local export of the last seven days of eligible diagnostics.
 
 ## 2026-07-05 Task Library and Artifact UX
 
 - Result tiles should represent artifacts within the current task, not independent loose files.
 - The primary locate action should reveal the task folder or the selected manifest artifact inside that folder.
-- History should read as a task library: each row represents one processed source URL, with status, preview, artifact availability, and task folder context.
+- Each history row represents one saved media or webpage task, with status, preview, artifact availability, and task folder context.
 - Re-submitting the exact same URL may restore the newest usable local task immediately instead of showing another full download/transcription run.
-- During active processing, the toolbar new-task/reset button must be disabled. The task monitor cancel button is the only control that may terminate the running worker.
+- During active processing, guard new-note and task-switching actions. The processing workspace owns explicit task cancellation.
 - The UI should not mention or expose legacy flat output compatibility. New tasks always use the task folder layout.
 - Export/location actions should use saved manifest artifacts. Unsaved transcript edits should still prompt the user to save before locating the official transcript.
 
@@ -453,7 +449,7 @@
 - The input accepts public YouTube watch links, `youtu.be` short links, and Shorts links, while rejecting playlist-only, channel, handle, music, lookalike-host, unsupported-scheme, and empty-short-link inputs before processing.
 - Failure copy for `YOUTUBE_*` errors should say the content is not publicly accessible or no playable stream is available, then ask the user to retry with another public video.
 - UI copy must not direct users to import cookies, log in to YouTube, solve CAPTCHA, or bypass age/member/private restrictions.
-- Mermaid mindmap behavior is unchanged: YouTube transcripts may later generate a local `.mmd` file during AI整理, but the UI still only shows summary and insight content.
+- Confirming Key Summary can produce a local Mermaid mind map alongside the readable summary. The reader displays the summary Markdown.
 
 ## 2026-06-25 Douyin Download Fallback UX
 
@@ -465,18 +461,18 @@
 
 ## Account and Entitlement UI
 
-- The toolbar exposes account status as a compact utility control, not as a marketing banner.
-- Update availability appears as a compact toolbar utility only when action is needed; it must not replace the task monitor or interrupt URL input.
+- The account control and Settings entry sit at the bottom of the sidebar.
 - Login and activation-code monthly pass flows use sheet-style panels consistent with settings/history.
 - Browser deep-link return from login must restore and focus the existing desktop window so the account sheet is visible without the user hunting for Locus.
 - Account copy must clearly distinguish local processing from server-side account and entitlement verification.
 - Submitting a URL is blocked only when the user is not signed in or does not have an active entitlement; missing LLM config or exhausted LLM quota must not block local video/audio/ASR processing.
 - Retrying summary or inspiration generation opens the account sheet and does not start worker processing when the user is not entitled, LLM config is missing, or LLM quota is exhausted.
 - The account sheet shows remaining LLM API-call uses when the user is signed in.
-- Desktop settings must not expose insight LLM provider, base URL, API key, model, or timeout; those fields are administrator-managed.
+- Settings → Models defaults to the Locus-managed service. Users can select their own API,
+  configure an OpenAI-compatible endpoint and model, and test the connection. The OS credential
+  store holds the API key. BYOK calls use the provider's billing. The desktop generation controls
+  still check the signed-in account's AI eligibility before manual generation.
 - Desktop settings should expose the app-local `.env` path for non-LLM local settings and provide a locate-file action.
-- Desktop settings should include an `应用更新` section with manual check, low-noise status copy, progress, `一键升级`, `稍后提醒`, and `重启完成更新` actions.
-- Update installation waits for worker processing, model/component downloads and storage maintenance. Storage preparation waits for an already-running update and requires an installed update's restart before migration.
 - The account sheet shows email login, activation-code monthly pass redemption, monthly pass expiry, and remaining LLM API-call uses in a stable layout.
 - Successful activation-code redemption opens or extends the monthly pass and returns the user to the existing processing workflow without changing the local-first worker UI stages.
 - The desktop UI exposes no purchase entry. Monthly passes are opened and extended with activation codes; the unused WeChat purchase channel was removed on 2026-11-08.
@@ -526,12 +522,11 @@ UI 必须围绕以下状态组织：
 - 任一 AI target 待生成或失败时，点击卡片先打开各自确认流程；`要点总结` 确认后只生成总结和隐藏 Mermaid mindmap，`启发灵感` 确认后只生成灵感，`文字稿解剖` 确认后只生成结构化解剖报告。它们都不重新下载视频、重新提取音频或重新转写。Mermaid 文本只写入本地文件，不在 UI 中展示或渲染。
 - 取消任务只在处理中显示；点击后先显示“正在取消”并保留当前任务和 operation ID，直到 worker 或模型下载确认取消后才返回输入态并保留刚提交的 URL。
 - 取消信号发送失败时必须恢复可观察的原处理态并显示简明错误；自然完成或失败与取消竞争时，真实终态优先显示，不能被“正在取消”覆盖。
-- 左下账号菜单提供设置入口；设置面板管理本机 ASR、数据存储位置和固定 `.env` 配置文件位置，AI 结果 LLM 由服务端管理员配置。
-- 顶部工具区提供历史入口；历史面板展示最近任务列表，支持查看可用结果和定位输出文件。
-- 设置基础页显示 SenseVoiceSmall-ONNX 的安装状态、数据存储位置和本机配置文件路径。本地转写固定使用该模型。用户提交已验证的任务后，如果缺少 ONNX 模型，界面显示下载进度，下载成功后自动继续原任务。
-- 设置面板必须提示：这里只管理本机配置；AI 整理确认面板负责提示文字稿片段会发送到管理员配置的云端 LLM 服务。
+- 左下账号菜单提供设置入口。「模型」页支持选择 Locus 托管服务或自定义供应商，管理模型配置和测试连接。「高级」页提供本机 `.env` 文件位置及诊断导出。
+- 「笔记」与「作品」页提供历史管理入口。历史面板展示最近任务，用户可以查看可用结果。
+- 设置基础页显示界面语言、SenseVoiceSmall-ONNX 的安装状态与模型目录，以及数据存储位置。本地转写使用该模型。用户提交通过验证的媒体任务后，如果缺少 ONNX 模型，界面显示下载进度，下载成功后自动继续原任务。
 - 设置面板和历史面板内容必须在弹窗内部独立滚动，不能因字段或记录过多而被裁切。
-- 数据存储位置显示原生返回的当前有效根；必要时补充旧输出来源。更改经过预检、明确确认、复制核对、原子保存和重启验证，完整保留已有资料与任务身份。普通「保存配置」不写入目录。
+- 数据存储位置显示原生返回的当前有效目录，必要时补充旧输出来源。更改须先预检并确认。空目标使用复制与核对流程，已有资料的目标按相对路径合并，同名文件保留目标副本。保存新位置后须重启验证。
 
 ## Visual Direction
 
@@ -546,7 +541,7 @@ UI 必须围绕以下状态组织：
 - toolbar 空白区域必须能触发 Tauri 窗口拖拽，窗口控制按钮分别接入关闭、最小化和最大化/还原窗口动作。
 - 自定义 chrome 所需的 Tauri v2 capability 必须显式授予最小窗口权限：`core:window:allow-start-dragging`、`core:window:allow-close`、`core:window:allow-minimize` 和 `core:window:allow-toggle-maximize`。
 - Windows/WebView2 下拖动应包含手动 fallback：按下 toolbar 时记录窗口和鼠标屏幕坐标，移动时通过本项目 Rust command 设置窗口位置，避免 `start_dragging` IPC 时机不稳定导致无法拖动。
-- toolbar 左侧提供侧边栏收起、返回和前进按钮及当前页面名称，右侧提供更新与窗口控制；设置入口位于侧边栏底部的账号菜单。
+- 工具栏左侧提供侧边栏开关、返回、前进及当前页面名称，右侧提供窗口控制。设置入口位于侧边栏底部的账号菜单。
 - 等待输入态使用 156px 高的媒体输入区域，底部提供选择文件、当前不可用的录制语音与展开操作；有效输入可通过带有 `确认` 无障碍名称的箭头按钮明确提交。
 - Home 保留衬线问候语和独立蓝色品牌符号；隐私、本地处理和云端 LLM 提示放在设置面板或任务过程文案中。
 - 首页输入框不展示单独的 `视频 URL` 可见 label；使用 placeholder 和无障碍名称表达输入含义。
@@ -592,7 +587,7 @@ Server 端渲染页面（`loginPage.ts` / `dashboardPage.ts` / `adminPage.ts`，
   - 每个页面 `<style>` 顶部必须注入 `${designTokenCss()} ${basePageCss()}`，并删除页面内各自的 `:root` / `*` / `body` / `input` / `button` 重复底样式。
 - `server/src/pageChrome.ts`
   - `brandChromeCss()`：输出 `.brand-row` / `.brand-mark` / `.eyebrow`。
-  - `renderBrandMark()`：渲染装饰性 `FQ` 品牌 tile（`aria-hidden="true"`，产品名由标题承担）。
+  - `renderBrandMark()` 使用 `server/src/brand.ts` 的 `PRODUCT_MARK`（`LQ`）渲染装饰性标记，并设置 `aria-hidden="true"`。标题提供可访问的产品名称。
   - `renderFrameHeader({ title, eyebrow?, subtitle?, titleId?, rightHtml?, wrapperClass? })`：渲染标准 `<header>`（品牌行 + 可选右侧动作槽）。四个页面 header 必须全部改调它，不得再手写品牌行。
 
 ### 硬规则

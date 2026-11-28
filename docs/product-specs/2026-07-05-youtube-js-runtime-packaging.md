@@ -4,7 +4,7 @@
 
 Clean macOS Apple Silicon installs must not depend on a user-installed
 JavaScript runtime when `yt-dlp` needs one for public YouTube extraction.
-FrameQ should ship a small local runtime in the ordinary desktop package so the
+Locus ships a local runtime in the ordinary desktop package so the
 same public-link workflow works on clean Windows and macOS machines.
 
 ## User Experience
@@ -24,14 +24,13 @@ same public-link workflow works on clean Windows and macOS machines.
 - The bundled binary name is `deno.exe` on Windows and `deno` on macOS.
 - The installer resource preparation step verifies that the bundled Deno binary
   can run `deno eval` before building the Tauri package.
-- The packaged app smoke test verifies Deno from the app bundle in addition to
-  Python, `yt-dlp`, `ffmpeg`, and `ffprobe`.
+- Resource preparation checks the bundled Deno with the worker's source-resolution protocol. The macOS release workflow also runs Deno from the final app, checks for the worker entry point and dependencies, and rejects Python runtime files.
 - Release operators may override the Deno archive URL or Deno version through
   build-time environment variables, but ordinary users do not configure this.
 
 ## Boundaries
 
-- Deno is a local executable dependency for `yt-dlp` JavaScript evaluation only.
+- The same bundled Deno runs `resources/worker-ts/src/cli.ts` and provides JavaScript evaluation for `yt-dlp`.
 - Bundling Deno must not add browser cookie import, YouTube login automation,
   CAPTCHA solving, proxy bypass, playlist batching, or private-content scraping.
 - Deno must not be used to fetch remote application code at runtime.
@@ -48,16 +47,3 @@ same public-link workflow works on clean Windows and macOS machines.
   resource `resources/bin` directory.
 - The worker's YouTube `yt-dlp` command can use `--js-runtimes deno` from the
   packaged resource `PATH`.
-
-## Update (2026-11-16): Deno is no longer yt-dlp-only
-
-The TypeScript worker rewrite made the same bundled `resources/bin/deno[.exe]` the
-runtime for the app's own worker (`resources/worker-ts/src/cli.ts`). The earlier
-boundary "Deno is a local executable dependency for `yt-dlp` JavaScript evaluation
-only" is superseded: Deno now runs the worker itself, with
-`--allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env`.
-Everything else in this spec still holds — the binary name, the release targets,
-the `deno eval` smoke test before packaging, the `--skip-downloads` failure, and no
-runtime fetching of remote application code. See
-`docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-gaps.md`
-("发行包运行时与宿主接线").

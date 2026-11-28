@@ -4,7 +4,7 @@
 
 Locus 将视频链接、本地音视频和网页保存为本地笔记。React 界面提交任务，Tauri 的 Rust 宿主管理文件访问和进程生命周期，随包 Deno 运行 TypeScript worker，完成媒体处理、语音识别（ASR）、产物保存和 AI 生成。
 
-视频、音频、文字稿、网页正文、模型缓存和笔记历史默认保存在用户设备上。生成媒体笔记标题时，worker 会向模型供应商发送文字稿节选。用户确认工作间工具或文字稿整理后，worker 直接向供应商发送该功能需要的文本。Locus 账号服务负责身份、权益、额度和托管调用配置。
+视频、音频、文字稿、网页正文、模型缓存和笔记历史默认保存在用户设备上。生成媒体笔记标题时，worker 会向模型供应商发送文字稿样本，上限为 12,000 个字符。短稿发送全文，长稿从开头、中间和结尾取样。用户确认工作间工具或文字稿整理后，worker 直接向供应商发送该功能需要的文本。Locus 账号服务负责身份、权益、额度和托管调用配置。[标题取样实现](../worker-ts/src/ai/note-title.ts)
 
 ```mermaid
 flowchart LR
@@ -74,7 +74,7 @@ flowchart LR
 
 **托管模型。** Rust 为生成任务提供账号会话与调用授权（checkout）地址。worker 用请求标识向账号服务申请额度和供应商配置，随后直连供应商。要点总结、文字稿解剖和启发灵感按实际模型调用分别申请额度。标题最多调用一次模型。一次成稿或整理任务中的多轮调用共用一次授权。[worker 调用配置](../worker-ts/src/ai/config.ts) · [服务端授权](../server/src/routes/desktopLlm.ts)
 
-**自带密钥（BYOK）。** 供应商密钥由系统凭据库保管，Rust 按选中的配置提供给对应的 worker 调用。模型请求直达用户配置的端点，不消耗 Locus AI 额度。成稿检索仍需登录，通过账号服务单独取得 AnySearch 配置。媒体转写和网页保存均不使用模型供应商凭据。[凭据管理](../app/src-tauri/src/llm_providers.rs) · [成稿与检索](../worker-ts/src/pipeline/draft-step.ts)
+**自带密钥（BYOK）。** 供应商密钥由系统凭据库保管，Rust 按选中的配置提供给对应的 worker 调用。模型请求直达用户配置的端点，不消耗 Locus AI 额度。桌面端手动生成入口仍会检查账号返回的 AI 资格，条件包括有效权益、剩余托管额度和服务端模型配置。成稿检索还需通过账号会话取得 AnySearch 配置。媒体转写和网页保存均不使用模型供应商凭据。[桌面任务控制器](../app/src/features/workflow/useTaskProcessingController.ts) · [账号资格计算](../server/src/routes/desktopAccount.ts) · [凭据管理](../app/src-tauri/src/llm_providers.rs) · [成稿与检索](../worker-ts/src/pipeline/draft-step.ts)
 
 ## 进程与协议边界
 

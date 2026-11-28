@@ -1,6 +1,6 @@
 # 安装包瘦身：默认切 ONNX 与 PyTorch 运行时外置
 
-本规格描述已发布 Python worker 的模型与运行组件。TypeScript worker 重写后的单模型范围和升级行为见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`；重写完成前现有生产行为继续有效。
+本规格记录 2026 年 10 月 Python worker 安装包的模型和运行组件。当前源码构建的安装包使用 Deno 和 TypeScript worker，桌面契约 v13 仅支持 ONNX。当前打包和升级要求见 [TypeScript worker 规格](2026-11-13-worker-typescript-rewrite.md)。
 
 ## Background
 

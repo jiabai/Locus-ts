@@ -6,7 +6,7 @@
 
 本地优先特性：不新增 server 接口、不上传草稿、不暴露任意文件读写，落盘走与 transcript 详情同源的受约束 tauri 命令。
 
-设计依据：[`design-docs/2026-07-15-draft-result-editor.md`](../../design-docs/2026-07-15-draft-result-editor.md)。产品规格：[`product-specs/2026-07-15-draft-result-editor.md`](../../product-specs/2026-07-15-draft-result-editor.md)。父规格：[`product-specs/2026-07-12-generate-draft-from-inspiration.md`](../../product-specs/2026-07-12-generate-draft-from-inspiration.md)。
+编辑器行为见[结果编辑器设计](../../design-docs/2026-07-15-draft-result-editor.md)。原始成稿要求、编辑与重新生成要求已收录于[生成文字稿合并规格](../../product-specs/2026-10-20-generate-draft.md)。
 
 ## Progress
 

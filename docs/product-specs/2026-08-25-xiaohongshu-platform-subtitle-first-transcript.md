@@ -161,10 +161,9 @@ FrameQ 应复用现有小红书页面解析和 HTTP transport，在同一次 not
 
 ## 10. 实施记录
 
-本 spec 已按确认后的 ExecPlan 实现。实现保持既有单链接流程、契约、顶层阶段、UI、History、
-AI 和 server 边界不变，具体落点为：
+当前桌面 worker 的字幕入口见[轨道选择](../../worker-ts/src/sources/xiaohongshu/subtitles.ts)、[下载编排](../../worker-ts/src/sources/xiaohongshu/fallback.ts)与[媒体准备](../../worker-ts/src/media/url-media.ts)。以下记录对应 2026 年 8 月的 Python 实现。
 
-1. `worker/frameq_worker/xiaohongshu/subtitles.py` 负责 `mediaV2` 解码、轨道选择、语言规范化和 URL allowlist；
+1. `worker/worker_core/xiaohongshu/subtitles.py` 负责 `mediaV2` 解码、轨道选择、语言规范化和 URL allowlist；
 2. `xiaohongshu_fallback.py` 在 fallback 路径复用一次页面解析，并提供成功 `yt-dlp` 路径使用的 best-effort sidecar 入口；
 3. `xiaohongshu/transport.py` 负责字幕响应的主机、类型、大小和原子落盘约束；
 4. 现有 `MediaPreparationFacade`、transcript metadata、进度事件和 UI 来源文案继续作为消费者；
@@ -181,4 +180,4 @@ AI 和 server 边界不变，具体落点为：
 - 已验证技术方案：[`2026-08-23-xiaohongshu-platform-subtitle-direct-extraction.md`](../design-docs/2026-08-23-xiaohongshu-platform-subtitle-direct-extraction.md)
 - 四条公开样本的实际字幕探针记录位于 `docs/references/2026-08-21-*` 和 `docs/references/2026-08-22-*`。
 - 现有字幕优先转写边界：[`2026-06-16-douyin-video-transcription-client.md`](2026-06-16-douyin-video-transcription-client.md) 中的 YouTube/Bilibili Subtitle-First Transcript Source 章节。
-- 现有小红书视频 fallback：`worker/frameq_worker/xiaohongshu_fallback.py` 及 `worker/frameq_worker/xiaohongshu/` 私有模块。
+- Python 参考实现见[小红书视频下载器](../../worker/worker_core/xiaohongshu_fallback.py)。

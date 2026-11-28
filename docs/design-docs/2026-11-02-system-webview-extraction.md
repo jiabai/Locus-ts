@@ -1,6 +1,6 @@
 # 系统 WebView 网页正文提取
 
-状态：原生宿主、正文交接与组件退役已实现；Windows真实验证、回归、默认构建及启动完成，macOS实际验证保留为发行门禁。
+Windows 使用 WebView2，macOS 使用 WKWebView，Rust 将校验后的正文交给随包 TypeScript worker 保存。Windows 本地验收及 2026-11-05 的 macOS 原生宿主验收均有记录。macOS 记录对应当时的构建。[发行准备验收](../exec-plans/completed/2026-11-05-release-readiness-plan.md)
 
 已确认要求：复用系统 WebView，不额外下载 Chromium；读取真实网页正文，保存本地笔记，保持既有页面与工作间范围。
 本设计按普通网页读取功能使用平台原生能力，不增加系统网络过滤扩展。
@@ -10,12 +10,12 @@
 
 ```mermaid
 flowchart LR
-  UI[FrameQ 输入与状态] --> R[Rust 操作所有者]
+  UI[Locus 输入与状态] --> R[Rust 操作所有者]
   R --> H[独立原生网页宿主]
   H --> V[系统 WebView 与网页 Document]
   V --> H
   H -->|有界正文结果| R
-  R --> P[现有 Python 正文保存]
+  R --> P[TypeScript worker 保存正文]
   P --> T[本地任务与 article 文件]
   T --> UI
 ```
@@ -24,7 +24,7 @@ flowchart LR
 - Windows helper 直接使用 WebView2 COM；macOS helper 使用 AppKit/WebKit。
 - helper 不初始化 Tauri，不安装主应用 IPC、asset scheme、插件、host objects 或页面消息处理器。
 - 提取脚本由原生接口在隔离 JavaScript world 执行，通过原生 completion 返回正文；网页脚本不能提交保存命令或任务路径。
-- Rust 保有 operation、session、主导航 generation、deadline、数据许可和任务许可；Python 只接收已验证正文，调用现有原子保存。
+- Rust 管理 operation、session、主导航 generation、deadline、数据许可与任务许可。TypeScript worker 通过 `--save-web-page-stdin` 接收已验证的网页任务数据并保存正文。
 
 ## 平台宿主
 
@@ -55,7 +55,7 @@ HTTP/代理登录和客户端证书请求取消；`NSURLAuthenticationMethodServ
 专用 WKContentWorld 中的固定提取代码只读取 DOM 和克隆文档，不调用页面提供的函数。
 
 App Sandbox 身份、实际 entitlement、独立数据容器和主应用文件访问拒绝均必须对最终打包 helper 实测。
-托管 macOS CI 已完成 helper 编译、ad-hoc 签名与构建产物的身份/entitlement 回读；最终 Mac app/DMG 内回读已由 `scripts/make-macos-dmg.sh` 的 `--verify-bundle` / `--verify-dmg` 接入发版流程（待首次真实发版 run 执行），Sandbox 实测与真实页面/取消运行保留发行门禁。
+构建脚本编译并以 ad-hoc 方式签名 helper。`scripts/make-macos-dmg.sh` 使用 `--verify-bundle` 和 `--verify-dmg` 检查应用及挂载映像内的宿主。2026-11-05 的 macOS 双架构验收还覆盖了静态与 JavaScript 页面提取、保存与重新打开。图形界面、Gatekeeper 及部分专项安全测试仍待验证。
 
 ## 网页网络与限额
 
@@ -102,7 +102,7 @@ type SaveWebPageRequestV2 = {
 };
 ```
 
-task_id 由 Rust 预分配并写入本次操作收据，Python 使用这一 ID 创建新的网页任务。
+Rust 预分配 `task_id` 并写入本次操作收据，TypeScript worker 使用这一 ID 创建新的网页任务。
 原子发布后、stdout 返回前中断时，只按该收据中的 task ID 恢复并核验，报告真实已保存结果或明确失败。
 不得扫描相似标题或网址来猜测保存结果。
 
@@ -135,9 +135,9 @@ WebKit XPC 的全部 PID、总 RSS 和精确释放时限没有相应公开接口
 关闭、退出、重启共用现有准入屏障，尚未取得数据许可的 Claim 也参与等待。
 
 已有独立组件资料和旧收据按原有类型识别。停止下载、执行和探测旧引擎；不自动递归删除已安装组件或用户缓存。
-旧 `.frameq-web-pages` 收据仍按其原协议恢复。新宿主使用 `cache/.frameq-system-webviews/<operation_id>/` 与 schema1
+旧网页宿主的 `.app-web-pages` 收据按其原协议恢复。系统宿主使用 `cache/.app-system-webviews/<operation_id>/` 与 schema1
 所有权记录，保存收据包含预分配任务ID、规范来源、标题及正文哈希；禁止猜测未知目录的所有权。
-迁移保留旧 baseline 的 `readyWebEngine` 可选字段以兼容控制文件，仅取消其启动探针，仍执行库存和文件核验。
+存储迁移验证接受 `schemaVersion: 2` 基线及其中的可选 `readyWebEngine` 字段。旧网页组件继续参与文件库存和完整性核验。
 
 ## 决策与验收
 

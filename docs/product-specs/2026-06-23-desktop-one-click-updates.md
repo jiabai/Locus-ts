@@ -1,5 +1,7 @@
 # Desktop One-Click Updates
 
+**Historical scope.** This specification records the updater in earlier desktop releases. The current desktop source has no in-app update check. The release workflow distributes a Windows x64 NSIS installer and a macOS Apple Silicon DMG for manual installation. See [desktop bundle configuration](../../app/src-tauri/tauri.conf.json) and [desktop release workflow](../../.github/workflows/desktop-release.yml).
+
 ## Background
 
 FrameQ already ships as a lightweight desktop installer with bundled runtime resources and first-run ASR model download. Ordinary users should be able to receive desktop client and worker fixes without manually finding a new installer.

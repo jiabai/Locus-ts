@@ -1,6 +1,6 @@
-# TypeScript worker 目标架构
+# TypeScript worker 架构
 
-状态：待实施。当前生产版本使用 Python worker；本文件描述 TypeScript 重写后的目标架构和两版的差异。产品要求见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`，实施与验收见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md`，ASR 适配细节见 `docs/design-docs/2026-11-13-typescript-worker-asr-boundary.md`。
+桌面宿主使用随包 Deno 运行 `worker-ts/`，遵循 desktop-worker 契约 v13。Python worker 保留为 v12 测试基准。模型范围、各平台验收进度和 ASR 接口分别见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)、[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)与[适配边界](2026-11-13-typescript-worker-asr-boundary.md)。
 
 ## 架构图
 
@@ -14,7 +14,7 @@ flowchart TB
         WebView["隔离的系统 WebView<br/>网页加载与正文提取"]
         Runtime["Deno 2.9.1 运行期<br/>外置 node_modules 与原生依赖"]
 
-        subgraph Worker["TypeScript worker（计划中）"]
+        subgraph Worker["TypeScript worker"]
             CLI["请求入口与结果协议<br/>stdin / stdout / stderr"]
             Media["媒体处理<br/>来源解析、字幕、音频准备"]
             ASR["Transcriber 接口"]
@@ -80,15 +80,15 @@ flowchart TB
     Studio -->|"草稿检索"| Search
 ```
 
-## Python 版本与 TypeScript 方案
+## Python 参考实现与桌面 worker
 
-| 部分 | 当前 Python 版本 | TypeScript 目标方案 |
+| 部分 | Python 参考实现（v12） | TypeScript 桌面实现（v13） |
 | --- | --- | --- |
-| worker 进程 | Rust 启动 Python 运行期和 `worker_core`。 | Rust 启动随包 Deno `2.9.1` 运行 TypeScript worker；`node_modules` 与原生库外置。 |
+| worker 进程 | 开发测试通过 Python 运行 `worker_core`。 | Rust 启动随包 Deno `2.9.1` 运行 TypeScript worker，从外置 `node_modules` 加载依赖和原生库。 |
 | ASR | 默认使用 `funasr_onnx` 和 FSMN VAD，另有 PyTorch 模型选项。 | 只提供当前 ONNX 模型选项，`onnxruntime-node` 直接加载生产文件，通过 `Transcriber` 接口调用模型适配器。 |
 | 模型扩展 | Python 已有 `Transcriber` 协议和模型注册。 | 保留模型无关的转写接口，后续模型通过适配器接入。 |
 | 下载器 | worker 通过 Python 运行 `yt_dlp` 模块。 | 使用官方独立 yt-dlp 程序；它内置的 Python 是唯一获准的第三方例外。 |
-| 工作间 | 使用 Python `agent_runtime`。 | 使用 TypeScript 工作间：官方 MCP SDK 客户端、`SKILL.md` 技能、计划工具与自建工具循环；计费、取消与网页来源待验证。 |
+| 工作间 | 使用 Python `agent_runtime`。 | 六个生成目标均通过 TypeScript 入口执行，成稿工具使用官方 MCP SDK、随包技能和计划工具。网页正文支持总结、灵感、解剖与成稿。 |
 | 网页处理 | 系统 WebView 提取正文，Python worker 保存。 | 系统 WebView 继续提取正文，TypeScript worker 负责保存。 |
 | 本地数据与云端 | 音视频、文字稿和历史保存在本机；用户确认后按功能调用云端 LLM。 | 本版任务可从本机读取和恢复，云端调用仍需用户确认。 |
 
@@ -177,7 +177,7 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
       └─ SourceResolver       直连识别 + xhslink / b23.tv / v.douyin.com 短链展开
           └─ createUrlTaskContext / ensureTaskDirs
               └─ prepareUrlMedia
-                  ├─ downloadVideo（官方独立 yt-dlp；默认策略注册抖音与 B 站 fallback）
+                  ├─ downloadVideo（官方独立 yt-dlp，备用下载策略覆盖抖音、小红书和 B 站）
                   ├─ 四级定位 → ffprobe 校验 → 原子提交 media/video.mp4
                   ├─ 音频复用或 ffmpeg 归一化 → media/audio.wav
                   └─ findSubtitleTranscript（B 站 fallback 时跳过）
@@ -283,20 +283,14 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
 `worker-ts/src/protocol/` 与 `src/cli.ts` 复现宿主与 worker 之间的线协议，常量全部来自
 `contracts/desktop-worker-contract.json`：
 
-- **通道分工**：进度事件写 stderr 并带前缀（`APP_PROGRESS `、`APP_MODEL_DOWNLOAD `、
-  `APP_DIAGNOSTIC `），终态结果写 stdout 且恰好一行 UTF-8 JSON，任何业务代码不得往 stdout 写别的。
-- **退出码**：0 表示结果可用（`completed`），1 表示失败终态，2 表示用法错误（参数缺失、未知参数）。
-  「用法错误不产生结果行」让宿主能区分「worker 没跑起来」和「跑了但任务失败」。
+- CLI 把任务和模型进度分别以 `APP_PROGRESS `、`APP_MODEL_DOWNLOAD ` 前缀写入 stderr，并将终态结果作为一行 UTF-8 JSON 写入 stdout。
+- 媒体处理、网页保存、来源识别和重新生成在业务失败时仍以 0 退出，调用方读取结果行判定成功与否。模型下载失败、这些模式的 stdin 读取失败、网页操作 ID 不匹配或未处理异常以 1 退出。BYOK 探针通过结果的 `ok` 字段报告失败。命令参数错误以 2 退出，仅向 stderr 输出用法。
 - **事件校验**：发之前按契约校验 `message_code`、`status`、`current_file` 约定与 `message_args`
   白名单，越界直接拒发；`current_file` 必须是安全 basename（无路径分隔符、无敏感词），避免把用户
   路径或凭据写进事件流。
-- **stdin**：单次请求上限 1 MiB，先判长度再解码 UTF-8，非 JSON 对象一律视为非法请求，不做部分解析。
-- **已迁移的模式**：`--download-asr-model --asr-model <id>`（只接受 `iic/SenseVoiceSmall-onnx`，
-  模型根目录取 `APP_MODEL_DIR`）、`--process-local-media-stdin`（本地音视频 → 文字稿 → 清单）、
-  `--retry-insights-stdin`（已转写任务 → 重新生成产物，见「重新生成入口」）与
-  `--save-web-page-stdin --web-operation-id <uuid>`（网页抽取 → `article/` 两文件 + `schema_version=4`
-  清单，`operation_id` 必须与命令行一致）。四条模式都经同一个 stdin 读取器（网页保存上限 40 MiB），
-  业务失败写在结果行里、退出码仍是 0。另有 `--probe-llm-stdin`（BYOK 探针，
+- stdin 只接受 UTF-8 JSON 对象。网页保存上限为 40 MiB，其他 stdin 模式上限为 1 MiB。
+- `--download-asr-model --asr-model iic/SenseVoiceSmall-onnx` 从命令行接收模型 ID，模型根目录取 `APP_MODEL_DIR`。`--request-stdin` 处理视频链接，`--process-local-media-stdin` 处理本地音视频，`--retry-insights-stdin` 为已有任务生成产物。
+- `--save-web-page-stdin --web-operation-id <uuid>` 写入 `article/` 的两个正文文件和 `schema_version=4` 清单，请求中的 `operation_id` 必须与命令行一致。另有 `--probe-llm-stdin`（BYOK 探针，
   `src/ai/llm-probe.ts`）：stdin 读四键闭集请求、发一次 `max_tokens=1` 的对话补全，输出裸的
   `{ok, error_code, latency_ms}` 一行、退出码恒 0，错误分类沿用生成路径的类型化错误映射；
   探针短路在配对校验之后、模式互斥之前，与 Python `cli.py` 分支次序一致。另有
@@ -304,7 +298,7 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
   stdin 失败退出 1 / 业务失败退出 0，与 Python 逐字段一致；三平台短链适配器
   （xhslink/b23.tv/v.douyin.com 展开引擎 + douyin 独立流程）也已落地，失败收敛 null 并
   保留直连错误，展开结果重过平台校验。
-- 结构化诊断事件（`APP_DIAGNOSTIC`）的分类规则尚待移植，当前崩溃以明文堆栈写入 stderr。
+- 契约预留了 `APP_DIAGNOSTIC ` 前缀。CLI 遇到未处理异常时将错误信息写入 stderr。
 
 ## AI 生成
 
@@ -443,9 +437,7 @@ flowchart TD
   `serialize_task_manifest`；`artifacts` 在写之前先过闭集校验，写进去就代表「这个键对应这个文件」。
 - `tasks/index.ts` 的 `finalizeTask` 顺序是：恢复残留事务 → 按 `lstat` 现状重建 `artifacts`（链接与
   目录联接都排除）→ 原子写清单。失败也走这条路：`status=failed` 的清单同样带 `error{code,message,stage}`。
-- `pipeline/local-media.ts` 只做编排，不改语义：进度事件的值与顺序（18/34/58/58/68）、失败阶段
-  （媒体期 `video_extracting`、识别期 `video_transcribing`）、错误码映射都与 Python 相同。PyTorch 模型
-  标识在这里明确返回 `ASR_MODEL_UNSUPPORTED`，不去假装能加载它——新版本没有那条路径。
+- `pipeline/local-media.ts` 编排媒体准备和识别，依次报告 18/34/58/58/68 的进度。媒体准备失败的阶段为 `video_extracting`，识别失败为 `video_transcribing`。本地媒体请求使用不支持的模型 ID 时，解析器会在创建任务前返回 `LOCAL_MEDIA_VALIDATION_FAILED`。模型下载入口使用 `ASR_MODEL_UNSUPPORTED` 报告不支持的 ID。
 - 两个注入点：`transcriberFactory` 与 `modelCacheValidator`。前者让单测用假转写器验证接线，后者让
   「模型已就绪」之后的分支不必真的下载 460 MB 模型。
 
@@ -492,10 +484,10 @@ identifySource(url)
   直接拒止——重复键只能来自手工篡改，解析后的结果仍须通过全部严格校验；② `writeSyncedNewFile` 在
   目标已存在时只清理「本次自己创建」的文件，Python 会删掉已存在的文件（材料名带 uuid，实际不会撞名）。
 
-## 待验证事项
+## 验证记录
 
-- 运行期采用安装包已锁定的 Deno `2.9.1`。2026-11-14 在 Windows x64 验证：`onnxruntime-node@1.29.0` 原生插件可加载，零张量数值与 8 条端到端文本与 Node 完全一致；启动参数为 `--allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env`（逐项去掉的失败码见「运行期与宿主接线」），`node_modules` 由 `deno.json` 的 `nodeModulesDir: "manual"` 解析；`deno compile` 单文件会回退到系统旧版 `onnxruntime.dll`，不使用。Windows x64 的原生模块目录同时携带 CPU 推理所需的五个 VC++ DLL。构建检查从随包 Deno 进程读取模块实际路径。macOS 的原生依赖待验证；`onnxruntime-node@1.29.0` 不提供 `darwin/x64`，macOS Intel 需另定版本策略。
-- `onnxruntime-node@1.29.0` 直接加载生产 `model_quant.onnx` 与 FSMN VAD ONNX。Python 与 Node 两侧的加载、推理、CTC 解码、ASR 前端、FSMN VAD 缓存传递、状态机、VAD 在线前端跨块特征与分段时间戳已逐项比对通过；端到端原型已跑通分段、切片与 `Transcript` 组装，文本存在前端浮点级差异，已按 CER 门槛与 Paraformer 独立参考在 8 条真实窗口实测通过（增量 `−0.159pp`，门槛 `0.5pp`）。ASR 接口与唯一适配器已落地在 `worker-ts/src/asr/`，门禁 `scripts/asr-verification/` 直接跑这套生产代码；三平台原生依赖打包仍待验证。
+- 发行目标为 Windows x64 与 macOS Apple Silicon。Windows 使用随包 Deno 2.9.1 加载 `onnxruntime-node@1.29.0` 和同目录下的五个 VC++ DLL。构建检查读取实际加载路径。2026-11-14 的 Windows 测量中，零张量推理数值与八条端到端文本在 Deno 和 Node 下相同。macOS Apple Silicon 仍需验证打包后的原生依赖及桌面应用启动。
+- `worker-ts/src/asr/` 直接加载 `model_quant.onnx` 与 FSMN VAD ONNX。Python 与 Node 已比对推理、CTC 解码、前端、VAD 缓存和分段时间戳。八个真实音频窗口相对独立 Paraformer 参考文本的 CER 增量为 −0.159 个百分点，验收上限为 0.5 个百分点。仓库内的固定样本由 `scripts/asr-verification/` 验证。
 - URL 下载器内核已落地在 `worker-ts/src/media/{ytdlp,subtitles,download-output,download}.ts`：命令参数、
   YouTube 判定与失败分类、字幕解析、产物定位与下载编排均有 Python 生产源码生成的跨语言基准；真实官方
   `yt-dlp.exe` 进程下载一条 788493 字节的公开 mp4 成功。URL 任务管线与三平台传输层已全部接入，
@@ -524,7 +516,5 @@ identifySource(url)
   （`work/interop/web-page-cli-smoke.mjs`：TS 保存 → Python 严格读回；Python 保存 → TS 重算摘要
   → Python 再读回，提示词按 `saved web article` 变体发送）。
   移动数据目录时，Rust 调用独立存储探针。探针 v2 使用模型清单和 SHA-256 校验 ONNX 缓存，仅返回 `schema_version` 与 `ready_models`。
-  仍未开始：URL 下载器与平台解析、工作间的计费/取消验证（真实托管 checkout 的扣费边界）、
-  宿主侧从 Python 切换到 TypeScript worker 的接线。
 - TypeScript 工作间的 MCP 检索客户端、技能与计划已用真实端点验证；仍须覆盖托管 checkout 与
-  BYOK 的计费边界、进程树取消与错误语义；官方独立 yt-dlp 还须核实三平台资产、完整性与许可。
+  BYOK 的计费边界、进程树取消与错误语义。构建脚本按版本和 SHA-256 校验 Windows 与 macOS 的 yt-dlp 文件，发行验收还须检查随附许可和源码获取方式。

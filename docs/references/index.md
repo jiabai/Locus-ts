@@ -1,6 +1,6 @@
 # References Index
 
-FrameQ 外部或供应商参考资料总入口。`AGENTS.md` 不再逐条列出参考文档，需要时在此查找。
+Locus 外部项目与供应商参考资料索引。
 
 ## 网页正文提取
 
@@ -13,7 +13,7 @@ FrameQ 外部或供应商参考资料总入口。`AGENTS.md` 不再逐条列出�
 - `easydownload-xiaohongshu-fallback.md` — EasyDownload 小红书 fallback 参考
 - `easydownload-bilibili-fallback.md` — EasyDownload Bilibili fallback 参考
 - `easydownload-transcription-migration.md` — EasyDownload 转写优先迁移筛选
-- `easydownload-mitm-ca-design.md` — EasyDownload MITM/CA/管理员提权参考（未来可选项）
+- [EasyDownload 证书和权限参考](easydownload-mitm-ca-design.md) 记录外部实现与 Locus 公开链接处理的安全边界。
 
 ## 平台探针
 

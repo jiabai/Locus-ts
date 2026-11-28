@@ -40,7 +40,7 @@
 | 生产服务名 | `locus-server` | 已于 2026-11-11 由 `frameq-server` 改名（unit、仓库样例与运行手册同步） |
 | 生产部署目录 / 数据库文件 | `/home/ubuntu/app`、`app.sqlite` | 已于 2026-11-11 迁移（checkout、nginx `root`、systemd `WorkingDirectory`/`ReadWritePaths`、`DATABASE_URL` 同步） |
 
-仓库地址分散在若干常量与配置中（Tauri updater endpoint、`runtime_component.rs`、`updates.rs`、`brand.ts`、`updateClient.ts`、`site/src/consts.ts` 等），2026-11-10 已统一换成新名；生产域名、部署目录与服务名仍待运维迁移。
+2026-11-10 的仓库更名与次日的部署迁移记录在[任务台账](../../TASKS.md)，现行域名、目录和服务配置见[服务端部署手册](../../deploy/server-deployment.md)。
 
 ## 关键约束
 

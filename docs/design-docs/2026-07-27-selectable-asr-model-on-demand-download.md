@@ -1,7 +1,7 @@
 # Selectable ASR Model and On-Demand Download Design
 
 - Date: 2026-07-27
-- Status: Approved for implementation
+- Status: Historical design for the Python desktop worker. See the [current ASR design](2026-11-13-typescript-worker-asr-boundary.md) for the ONNX adapter and model preparation in the TypeScript worker.
 - Scope: closed ASR model selection, task snapshots, cache validation, and on-demand install
 - Product specification:
   `docs/product-specs/2026-07-27-selectable-asr-model-on-demand-download.md`

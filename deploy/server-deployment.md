@@ -27,7 +27,7 @@ the same architecture under a different account and prefix, so translate before 
 | --- | --- |
 | service account `frameq` | `ubuntu` |
 | checkout `/opt/frameq/FrameQ` | `/home/ubuntu/app` (renamed 2026-11-11) |
-| unit `frameq-server.service` | `locus-server.service` (renamed 2026-11-11) |
+| unit `locus-server.service` | `locus-server.service` |
 | database `server/data/app.sqlite` | `server/data/app.sqlite` (renamed from `frameq.sqlite` on 2026-11-11) |
 | Node.js from the system packages | Node.js 24.14.1 installed with nvm for `ubuntu` |
 
@@ -107,6 +107,7 @@ Production schema changes use reviewed Prisma migrations only. The deployment sc
 202608240003_self_service_active_unique
 202610100001_anysearch_config
 202610290001_remove_entitlement_status
+202611080001_remove_wechat_billing
 ```
 
 `202610290001_remove_entitlement_status` removes the redundant entitlement status column. Validity
@@ -117,6 +118,8 @@ Prisma client, apply the reviewed migration chain, then pass the updated current
 isolated restore smoke before starting the service. The new startup checks and current preflight
 reject the old entitlement structure. Recovery restores the backup taken before this migration
 together with its matching code and configuration.
+
+`202611080001_remove_wechat_billing` drops the `Order` and `WebhookEvent` tables from the retired WeChat payment channel. Take and verify the matching backup before applying this migration to an existing database.
 
 For a fresh database, create an empty local file with restrictive permissions, deploy all reviewed
 migrations, then run database preflight and migration status:

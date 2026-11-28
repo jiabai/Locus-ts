@@ -1,7 +1,7 @@
 # Selectable ASR Models and On-Demand Download
 
 - Date: 2026-07-27
-- Status: Approved for implementation
+- Status: Historical specification for the Python desktop worker. The [TypeScript worker specification](2026-11-13-worker-typescript-rewrite.md) defines the current ONNX-only model list and the v13 request behavior.
 - Scope: desktop ASR selection, availability, and model-install behavior
 - Supersedes: the first-run automatic model-download behavior in the model-acquisition portions of
   `archive/2026-06-18-installer-distribution.md`

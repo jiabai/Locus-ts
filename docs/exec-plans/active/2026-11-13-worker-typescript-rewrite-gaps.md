@@ -200,7 +200,7 @@ Rust 监督进程下的启动、取消与进程树行为也待验证。证据 `w
 契约里的六个 target 全部可用，见「重新生成入口」）；
 URL 下载器的确定性内核、URL 任务身份与清单、`--request-stdin` 全链与三平台传输层均已落地
 （见「URL 下载器内核」「URL 任务身份与清单」「URL 任务管线」「抖音传输层」「B 站传输层」
-「小红书传输层」）；两平台打包尚未完成，宿主切换已落地（见「发行包运行时与宿主接线」），网页任务已落地（见「网页任务」节）。
+「小红书传输层」）。Rust 宿主已使用随包 Deno。Windows x64 已验证解包后的离线转写，全新系统安装和 macOS Apple Silicon 实际运行仍待验收，详见[执行计划](2026-11-13-worker-typescript-rewrite-plan.md)。
 
 ## 媒体准备（已落地并接入管线）
 
@@ -213,12 +213,12 @@ ffprobe 探测、`ffmpeg -vn -ac 1 -ar 16000 -c:a pcm_s16le` 归一化、本地�
 - **已接入**：`--process-local-media-stdin` 模式的 `worker-ts/src/pipeline/local-media.ts` 直接调用它，
   产物路径来自任务存储的 `<output>/tasks/<id>/`、副本落 `<cache>/tasks/<id>/download/`，
   与 Python 的 `MediaPreparationFacade` 同一布局。
-- **未覆盖**：受支持平台的 ffmpeg 资产核对（当前依赖宿主环境里的 `ffmpeg`/`ffprobe`，随包策略未定）。
+- **媒体工具**：安装脚本将目标平台的 ffmpeg 与 ffprobe 放入 `resources/bin/`，Windows 解包验证覆盖这两项资产。
   三平台 fallback 传输层均已落地（见对应小节）。`storage_validation` 探针已落地，
   见「存储校验探针」。
   URL 来源的媒体准备与任务管线已落地，见「URL 任务管线」。
 
-## 协议入口（部分落地）
+## 协议入口与诊断
 
 `worker-ts/src/protocol/` 与 `src/cli.ts` 复现宿主线协议：前缀与通道、事件校验、stdin 上限与退出码。
 常量与两张进度表由 `scripts/tests/worker-protocol-contract.test.mjs` 对着
@@ -269,12 +269,12 @@ ffprobe 探测、`ffmpeg -vn -ac 1 -ar 16000 -c:a pcm_s16le` 归一化、本地�
   （`src/pipeline/url-media.ts`）已接通并注册参数，见「URL 任务管线」。stdin 上限 1 MiB，
   业务失败写在结果行里且退出码 0；随包下载器经 `APP_YTDLP_PATH` 注入，缺失即固定
   `VIDEO_DOWNLOAD_FAILED`。三平台 fallback 均已接通（见「抖音传输层」「B 站传输层」
-  「小红书传输层」），小红书字幕探测也在 yt-dlp 成功路径上默认启用；反爬行为仍待真实公网回归。
+  「小红书传输层」）。小红书字幕探测在 yt-dlp 成功路径上默认启用。各平台的实测条件见「真实公网冒烟结果」。
 - **未迁移**：结构化诊断事件（`APP_DIAGNOSTIC`）的分类规则；崩溃目前以明文堆栈写 stderr。
 - **仍缺的证据**：Python 的 `load_project_env` 会从项目根读 `.env`，TypeScript 入口只读进程环境
   （Rust 宿主是直接注入环境变量的，尚未验证其它启动方式）；`storage_validation` 探针已落地
   （独立脚本入口，不走线协议结果形状，见「存储校验探针」）；
-  宿主侧切换到 TypeScript worker 的路径尚未接线。
+  Rust 宿主通过 `runtime::worker_launch` 调用对应的 TypeScript 入口。
 
 ## AI 生成（调用层 + 六条生成链 + 检索工作间已实现）
 
@@ -579,7 +579,7 @@ URL 分支只覆盖身份与清单，下载与文字稿由「URL 任务管线」
   文件为 37478576 字节。两份文件的 SHA-256 均与官方一致。Windows 开发版的下载器输出
   `2026.11.23`，成功下载 MDN 的 MP4 示例。macOS 文件尚未在 Mac 上启动验证。
 
-## URL 下载器内核（已落地，未接入任务管线）
+## URL 任务使用的下载器
 
 `worker-ts/src/media/` 新增四个模块，复现 `worker_core/{media,subtitles,media_preparation}.py`
 里不依赖平台网络行为的确定性部分：
@@ -897,7 +897,7 @@ macOS Intel 已停止支持（2026-11-16）。`onnxruntime-node@1.29.0` 的 `bin
    网络下载 9 个文件（242474788 字节）逐文件哈希相符，且这份新缓存直接通过门禁三例（CER
    `0.000%`）。产物写入已作为独立模块落地（见「产物写入」段）。单段识别失败（需构造坏块）与
    `dispose()` 后复用仍只有单元断言，没有真实注入；进程树取消属 Rust 宿主。
-3. **下载器（内核完成，接入未完成）。** 用户允许官方独立 yt-dlp 内置 Python，作为唯一第三方例外。
+3. **下载器与分发验证。** 用户允许官方独立 yt-dlp 内置 Python，作为唯一第三方例外。
    文件清单、版本、SHA-256 与许可已核对；Windows 本机实跑 `--version` 与一条公开视频下载成功，
    结论见「URL 下载器与官方发行资产」。确定性命令、字幕、产物定位与编排已复刻并有跨语言基准，
    见「URL 下载器内核」。URL 任务的身份、任务 id、清单序列化/读回与全链编排也已复刻并有
@@ -929,10 +929,7 @@ macOS Intel 已停止支持（2026-11-16）。`onnxruntime-node@1.29.0` 的 `bin
   自动参考文本只能作为质量代理指标。本轮用的 Paraformer 参考与 Python 生产引擎互比 CER 为 `23.64%`，
   `mixed-a16z` 等中英混合窗口超出其中文词表能力，正式门禁须补齐适用的英文/中英参考，并记录参考与
   主候选的互比 CER 作为噪声基准，避免把参考噪声当作候选退化。
-- **协议与宿主：** 迁移仍受支持的 worker 模式和 `storage_validation` 入口（已落地，见「存储校验探针」），包括 BYOK 测试；保持 stdin
-  限额、单条 stdout 结果、stderr 事件、错误语义以及 Rust 监督和进程树取消。现状：线协议常量与事件校验
-  已落地并有静态守卫，「模型下载」模式已在真实网络跑通；其余模式与结构化诊断事件待迁移，见「协议入口」。同步
-  `contracts/desktop-worker-contract.json`、前端、Rust 与 worker 按相同的模型标识验证任务和模型准备请求。
+- **协议与宿主**：已接入全部受支持的任务模式、存储校验和 BYOK 探针。桌面契约 v13 限定新任务与模型准备使用 ONNX。各入口的 stdin 限额、结果、进度及现有诊断缺口见「协议入口与诊断」。取消与进程树回收仍须取得平台验收证据。
 - **设置与存储**　全新安装默认使用 ONNX，显式指定其他模型时返回错误。验证 `models/onnx/` 的就绪判定、按需下载、SHA-256 校验及原子提交，并覆盖本版数据位置移动的中断恢复。
 - **测试与发行：** 将 Python 专属边界测试替换为适合 TypeScript 的等价检查；更新构建资源、运行时指纹、
   CI、两平台原生依赖及发布冒烟。核实实际安装包体积和现有发布流程，不额外引入双实现常驻或灰度系统。
@@ -941,8 +938,7 @@ macOS Intel 已停止支持（2026-11-16）。`onnxruntime-node@1.29.0` 的 `bin
 
 - 只实现现有 ONNX 模型；ASR 使用可替换的模型适配接口。
 - ASR 运行时采用 `onnxruntime-node` 直接加载生产模型文件，沿用现有 ONNX 缓存与模型标识。
-- TypeScript worker 运行期采用随包 `deno.exe`（锁定 `2.9.1`）+ 外置 `node_modules`，不使用
-  `deno compile` 单文件，也不改为随包 Node；按 `--allow-read --allow-write --allow-ffi` 启动。
+- TypeScript worker 使用随包 Deno `2.9.1` 与外置 `node_modules`。宿主授予读写文件、加载原生库、启动媒体工具、访问网络和读取环境变量的权限。完整启动参数见 [runtime.rs](../../../app/src-tauri/src/runtime.rs)。
 - 验收全程自动化。
 - 自有 worker 不再随发行包携带 Python；官方独立 yt-dlp 内置 Python 获准作为唯一第三方例外。
 - 沿用既有本地优先、用户数据、安全、隐私、计费与取消边界。

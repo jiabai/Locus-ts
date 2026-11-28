@@ -2,7 +2,7 @@
 
 ## Intent
 
-The NSIS installer writes a large payload — `ESTIMATEDSIZE` is 844,310 KB in the current bundle — into a directory the user chooses, and today the first sign of a bad choice is an English `Error opening file for writing` dialog naming an arbitrary deep `.dll`. The security-software warning added on 2026-10-20 covers the most common cause, but two other causes still fail the same way: not enough free space on the target volume, and a target directory the non-elevated installer cannot write to (for example `Program Files` after switching the install mode to per-user).
+The NSIS installer needs sufficient space on the target volume and write access to the chosen installation directory. An interactive install reports either failure before copying the payload.
 
 This change adds a preflight before any file is written: it measures free space on the target volume, probes that `$INSTDIR` is writable, and records both results plus the surrounding install steps in one plain-text log that a user can attach to a report.
 
@@ -15,11 +15,11 @@ The preflight runs inside `NSIS_HOOK_PREINSTALL`, which the Tauri template inser
 
 In interactive mode a definitive failure shows one Chinese message naming the failed check, the measured numbers or the path, and the log file path, then aborts the install so the user can pick another location or free space. In silent, passive and `/UPDATE` runs the same checks run and are logged but never block, because an unattended upgrade that stops on a measurement is worse than one that fails later with the existing write error.
 
-Unknown probe results — a failed `GetDiskFreeSpaceEx` call, an unreadable path — are treated as "no finding", so the install continues exactly as it does today.
+If the installer cannot measure free space at the selected path or its volume root, it logs `step=freespace result=unknown` and proceeds to the writability check.
 
 ## Step log
 
-Every install appends to `$TEMP\FrameQ-install.log` (truncated first when it exceeds 64 KB):
+Every install appends to `$TEMP\install.log`. Before appending a line, the hook removes a previous log larger than 65,536 bytes.
 
 ```
 time=2026-11-09 16:55:01 step=preinstall start mode=interactive instdir=...
@@ -30,7 +30,7 @@ time=2026-11-09 16:55:02 step=copy start
 time=2026-11-09 16:55:09 step=install done
 ```
 
-The log holds the install directory and the measured numbers only. It never records command-line switches, credentials, account data, or file contents, and it is not part of the diagnostics bundle.
+The log records timestamps, install mode and directory, the detected security product, space measurements, probe results and installation steps. The diagnostics bundle excludes this file.
 
 ## Boundaries
 
@@ -38,4 +38,4 @@ The preflight never changes the install path, never elevates, never retries, and
 
 ## Acceptance
 
-With a healthy volume the install proceeds with no new dialog and `FrameQ-install.log` shows all recorded steps. With a target directory that cannot be written, the interactive installer shows one Chinese message naming the path and the log file, and no payload file is written before it. A silent install with an unwritable target logs the failure and still attempts the install as before. The installer compiles with `makensis` from the Tauri NSIS distribution, and a scratch harness reproduces the free-space and writability results on the build machine.
+With sufficient space and write access the preflight completes and `install.log` records both checks. An interactive install with an unwritable target shows a Chinese message naming the target and the log file before payload copying starts. A silent install logs the failure and still attempts the copy.

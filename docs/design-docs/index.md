@@ -7,8 +7,9 @@ Locus 持久设计决策文档总入口。`AGENTS.md` 不再逐条列出设计�
 - `core-beliefs.md` — 核心信念
 - `2026-11-09-neutral-naming-policy.md` — 中性命名规范：品牌只进文案，机器标识用「组织域 + 角色」，并给出冻结标识与改名成本
 - `web-marketing-site-design.md` — Web 宣传站设计规范
-- `code-audit-uml.md` — Locus 代码审计 UML
-- `2026-11-07-architecture-walkthrough.md` — 新人向架构与核心链路说明，含当前契约版本、目录职责、三条主链路与文档出入
+- [当前架构](../ARCHITECTURE.md) 涵盖三种输入、桌面契约、任务存储和工作间的数据传输。
+- [代码审计 UML](code-audit-uml.md) 记录 2026 年 7 月的 Python worker 及当时的宿主接口。
+- [v0.5.0 架构走读](2026-11-07-architecture-walkthrough.md) 记录桌面契约 v11 时的目录和处理流程。
 
 ## 分发与平台验收
 
@@ -37,7 +38,7 @@ Locus 持久设计决策文档总入口。`AGENTS.md` 不再逐条列出设计�
 
 ## Worker 生命周期、契约与边界
 
-- `2026-11-13-typescript-worker-architecture.md` — TypeScript worker 目标架构（待实施）：架构图、Python 版本对比、数据边界与待验证事项。
+- [TypeScript worker 架构](2026-11-13-typescript-worker-architecture.md) 描述随包 Deno、Python 参考实现、数据边界和发行验收。
 - `2026-07-18-rust-worker-runtime-lifecycle.md` — Rust worker 生命周期
 - `2026-07-23-rust-worker-runner-module-split.md` — Rust worker runner 模块拆分
 - `2026-07-22-rust-worker-watchdog.md` — Rust worker watchdog
@@ -55,7 +56,7 @@ Locus 持久设计决策文档总入口。`AGENTS.md` 不再逐条列出设计�
 
 ## ASR 与模型
 
-- `2026-11-13-typescript-worker-asr-boundary.md` — TypeScript worker 的 ASR 适配设计（待实施）：单一 ONNX 模型、转写接口、模型准备、产物与宿主取消边界。
+- [TypeScript worker 的 ASR 接口](2026-11-13-typescript-worker-asr-boundary.md) 描述 ONNX 模型准备、转写接口、产物和宿主取消。
 - `2026-07-24-asr-model-download-job-capability-boundary.md` — ASR 模型下载 Job 能力边界
 - `2026-07-27-selectable-asr-model-on-demand-download.md` — 可选 ASR 模型按需下载
 - `2026-07-28-bundled-onnx-runtime-integrity.md` — 内置 ONNX 运行时依赖完整性
@@ -72,7 +73,7 @@ Locus 持久设计决策文档总入口。`AGENTS.md` 不再逐条列出设计�
 
 ## 功能与特性
 
-- `2026-11-10-llm-byok-architecture.md` — 自定义 LLM 配置（BYOK）架构：四种方案对比，选定「本机系统钥匙串 + Rust 按来源注入 + worker 复用现有 provider 分支」；写清密钥不出机的边界、双模式契约改动、`env_remove` 分支化与草稿半托管状态。
+- [自定义 LLM 配置](2026-11-10-llm-byok-architecture.md) 说明系统凭据库、连接测试、托管和 BYOK 的请求与计费，以及桌面手动生成入口的账号检查。
 - `2026-08-24-self-service-email-activation-code.md` — 未授权或授权过期用户自助申领账号绑定的邮件激活码，保留手动兑换与管理员通用码
 - `2026-07-31-transcript-dissection-feature.md` — 文字稿解剖（Transcript Dissection）功能
 - `2026-07-15-draft-result-editor.md` — 文字稿结果：只读预览 → 可编辑 + 落盘 + 重新生成

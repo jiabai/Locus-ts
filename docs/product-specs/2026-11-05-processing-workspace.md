@@ -16,7 +16,7 @@ The user approved the local `build/processing-design-preview/` webpage on 2026-1
 - Once the local transcript is saved, it remains available in the existing reading workspace. During automatic title generation, the reference's processing composition displays above it, with cloud and one-Credit disclosure and a title-specific cancel action. Title failures and retries retain the existing notice and billing checks.
 - Webpage and local audio inputs use source-appropriate copy and real stages. Webpages retain their three existing extraction stages and do not acquire an automatic media-title stage.
 - Source rendering shows a safe platform/hostname or validated local display name. Raw URL credentials, query strings, local paths, and internal task identifiers are absent from the composition.
-- Summary, mind map, and inspiration remain separately confirmed actions. The next-use area is informative; it does not start cloud work.
+- The user separately confirms each Studio tool. Key Summary produces the summary and the Mermaid mind map together. The next-use area describes the tools available after processing.
 
 ## Visual scope
 

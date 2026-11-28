@@ -17,6 +17,7 @@
 
 ## Progress
 
+- [x] 2026-11-29　核对当前宿主、安装脚本和既有验收记录，更新发行范围和剩余验收。依据为 `app/src-tauri/src/runtime.rs`、`scripts/build-installer.mjs` 及本计划 2026-11-28 的 Windows 解包转写结果。
 - [x] 2026-11-28　桌面打包配置与 Python 参考环境的 yt-dlp 均已更新至 `2026.11.23`。Windows 开发版已使用新版完成公开 MP4 下载。
 - [x] 2026-11-28　抖音播放地址探测已能区分限流与作品不可用。TypeScript worker 和 Python 参考实现均已验证部分档位受限时仍能使用其他可用档位。
 - [x] 2026-11-28　修复小红书切换候选流后混入上一条视频字节的问题。TypeScript worker 与 Python 参考实现均已通过本机 HTTP 验证。
@@ -216,6 +217,7 @@
 
 ## Decision Log
 
+- 2026-11-29　发行状态分别记录代码接入、Windows 解包验证和全新系统安装验收。解包运行覆盖包内依赖与转写，全新系统安装与 macOS 实际运行各自需要独立的验证记录。
 - 2026-11-28　离线打包使用与下载打包相同的 SHA-256 校验，防止沿用缓存中的旧版 yt-dlp。
 - 2026-11-28　抖音播放地址按现有顺序探测各档清晰度。有效响应提供可下载的候选。所有档位探测结束后仍无候选时，只要收到过 HTTP 429，就将 `DOUYIN_RATE_LIMITED` 传给桌面端。
 - 2026-11-28　以笔记页中的一条候选流作为视频续传的范围。开始尝试每个候选时清除已有的 `.mp4.part`，该候选的主地址和备用地址共享随后写入的字节。视频总长度相同不足以判定两个候选的内容相同。
@@ -282,7 +284,7 @@
 3. **运行期。** 现有安装包已有 Deno。2026-11-14 已在 Windows x64 用锁定版本 `2.9.1` 验证通过：
    `onnxruntime-node@1.29.0` 原生插件可加载、数值与 8 条端到端文本与 Node 完全一致，权限最小集为
    `--allow-read --allow-write --allow-ffi`，`deno compile` 单文件不可用。因此采用「随包 `deno.exe` +
-   外置 `node_modules`」，不再评估随包 Node。仍需在 macOS x64 与 arm64 复跑同样的加载、权限与
+   外置 `node_modules`」。仍需在 macOS Apple Silicon 复跑同样的加载、权限与
    `DYLD_LIBRARY_PATH` 验证，并核验 Rust 监督下的启动、取消与进程树。记录体积、启动时间、权限与
    许可证证据，不假设 `DYLD_LIBRARY_PATH` 一定适用于最终包。
 4. **工作间。** `agent_runtime` 是 Python 第三方依赖。盘点工具调用循环、工具结果校验、提示词、重试上限、MCP、planning、skills、LLM checkout、BYOK 和错误映射；选择可满足现有行为的 TypeScript 依赖并验证。测试托管与 BYOK 的真实调用及计费边界，避免超时后重复扣费。不能仅以替换 import 表示完成。
@@ -310,6 +312,7 @@
 
 ## Validation and Acceptance
 
+- 2026-11-29，Windows x64。以 Node 与随包 Deno 分别运行 ASR 验证，每个运行时的三个用例均通过。两个语音样本相对 Python 基准的 CER 均为 0.000%，静音样本返回 `ASR_EMPTY_TRANSCRIPT`。脚本测试通过 161 项 Node 用例和 1 项 Python 用例。
 - yt-dlp `2026.11.23` 的 Windows 和 macOS 文件均通过官方 SHA-256 校验，离线打包拒绝了上一版 Windows 文件。Windows 开发版下载了 MDN 视频示例，ffprobe 读到 H.264 视频，时长 5.055 秒，文件大小 1128375 字节。复测原 YouTube 视频时，平台仍要求登录以确认访问者身份。macOS 文件尚未在 Mac 上运行。
 - 抖音本机 HTTP 验收覆盖全部档位返回 429、429 与 404 混合、全部返回 404，以及 429 后找到可下载视频的情况。Node 与随包 Deno 2.9.1 均通过，成功下载的文件与源内容逐字节一致。Python 另验证了可用档位出现在 429 之前的情况。411 项 worker 测试、58 项 Python 下载相关测试、90 项桌面错误提示相关测试及 TypeScript 类型检查均通过。抖音契约测试同时接受 LF 与 CRLF 换行，161 项 Node 脚本测试全部通过。
 - 小红书下载回归使用两条等长、内容不同的视频流。Deno 2.9.1 和 Node 均验证了两个主地址从头下载，第二候选的备用地址从第 6 个字节偏移续传，最终文件与第二候选逐字节一致。Python 的独立 HTTP 用例验证切换后生成的 4096 个字节全部来自第二候选。TypeScript 类型检查、407 项 worker 测试和 58 项 Python 相关测试通过。脚本测试通过 160/161 项，剩余一项为已有的抖音下载 CRLF 断言。
@@ -358,37 +361,14 @@
 
 ## Outcomes & Retrospective
 
-重写尚未实施。2026-11-14 确定 ASR 采用 `onnxruntime-node@1.29.0` 直接加载生产模型文件，完成 Python 与
-Node 两侧的加载、推理、CTC 解码、ASR 前端、FSMN VAD 状态机、VAD 在线前端与端到端 `Transcriber` 原型
-验证：分段、切片、块上限、时间单调与音频边界全部与 Python 基线一致；文本存在前端浮点级差异
-（`pharma-90s` 544 字中 9 字不同），已定位到 kiss_fftr 与 radix-2 FFT 的运算顺序，运行时在相同 `feats`
-下误差为 0。同日以 Paraformer 独立参考在 8 条真实窗口（6277 个字符单位）上按产品门槛判定质量通过：
-增量 `−0.159pp`（门槛 `0.5pp`），人工校对真值用例两侧均 `1.92%`、编辑距离 11:11，146 段中 99 段文本
-相同，75 个差异字符为多字 23 / 漏字 23 / 替换 29。同日验证运行期：安装包锁定的 Deno `2.9.1` 可加载
-`onnxruntime-node@1.29.0` 原生插件，零张量数值与 8 条端到端文本与 Node 完全一致，权限最小集为
-`--allow-read --allow-write --allow-ffi`，`deno compile` 单文件会回退到系统旧版 ONNX Runtime 因此
-排除；裁剪后 `node_modules` 为 27.6 MB。同日把整条链路固化成仓库内门禁 `scripts/asr-verification/`：
-3 条 fixture（1.4 MB，入库并哈希固定）、生产基线、`win32-x64` golden 与三层判定；Node 与 Deno 两种
-运行时结果逐字相同，`speech-12s` / `dialogue-32s` 相对生产基线 CER 均 `0.000%`，静音用例按预期零段，
-文本与资产两类负例都能拦下。门禁在建立过程中抓到一个真实移植缺陷（`noiseAverageDecibel` 未初始化导致
-全部帧判静音），而分项数值比对完全看不出来。同日把实现搬进生产包 `worker-ts/src/asr/`：公共
-`Transcriber`/`Transcript` 与稳定错误码、只读模型缓存校验、唯一 SenseVoice 适配器与 `createTranscriber`
-入口；门禁改为导入该实现，不再有第二份代码；`npm --prefix worker-ts test` 的 20 项失败语义断言不需要
-模型即可运行，静态守卫确保原生依赖只出现在适配器内。迁移过程中门禁又抓到第二个缺陷：`do_extend: 1`
-被当成布尔缺失，端点延展退化、CER 升到 `1.399%`。macOS Apple Silicon 原生依赖与打包、macOS 的 golden、
-官方独立下载器、Rust 监督下的启动与取消仍未验证；工作间的 MCP 检索客户端、技能与规划已用真实
-Python MCP 端点验证，托管 checkout 与 BYOK 的计费边界、进程树取消及网页来源分支仍待验证。`work/asr-spike/` 的语料、
-脚本和结果仍未纳入版本库，因此除 `scripts/asr-verification/` 覆盖的 ASR 链路外，其余探针结论仍不
-构成跨机器可复现的验收资产。
+桌面宿主已通过随包 Deno 运行 TypeScript worker。视频链接、本地媒体、网页保存、六个生成目标、模型准备、来源解析、存储校验和 BYOK 连接测试均已接入。发行版使用独立 yt-dlp 和 SenseVoice Small ONNX。Python 参考实现用于开发验证。
 
-Residual risk: `onnxruntime-node` 原生依赖的 macOS 打包与许可、macOS Apple Silicon golden 尚未生成、
-Windows 上回退到 `C:\Windows\system32\onnxruntime.dll`（1.17.1）旧版的风险、分段在临界帧上跨实现
-漂移 10~120 ms（靠 fixture 选点规避，不是代码修正）、英文与中英混合窗口的适用独立参考
-（现有 Paraformer 中文词表对 `mixed-a16z` 失效，该条增量无判别力）、逐条性能、本版数据目录的中断恢复尚未验证；
-参考与主候选互比 CER 为 `23.64%`，参考噪声远大于待测差异，正式验收必须记录实际运行证据并同时报告
-参考噪声基准。
+Windows x64 已验证固定音频、官方 yt-dlp 下载，以及从 NSIS 包解出的 Deno、ONNX Runtime 与 VC++ 依赖。11 月 28 日的离线转写产生 58 个字符。详细测试条件与产物记录见本计划的 Validation and Acceptance。
+
+发行前仍需验证 Windows 全新系统安装、macOS Apple Silicon 实际启动与平台基准、两平台的发行体积与许可随附。英文和中英混合质量、逐条性能、数据位置中断恢复、计费与取消边界的剩余项目见[待验证事项](2026-11-13-worker-typescript-rewrite-gaps.md)。
+
 - Decision: 小红书传输层复用同一套 `DownloadToPathOptions` 与主路径 runner 语义：页面 GET 与媒体流共用一个 `FetchXiaohongshuHttpClient`（按主机记忆 Cookie），视频流 2 GiB/120 秒无进展、字幕 2 MiB/30 秒，字幕地址限定 `xhscdn.com` 与 `xiaohongshu.com` 的 https。Rationale: 小红书未登录页面就会下发 Cookie，媒体 CDN 校验 Referer 与 Cookie，拆成两个客户端会让真实下载概率性失败；字幕是可选产物，任何失败都必须收敛成「没有字幕」，不能把 2 MiB 上限或主机白名单错误抛进视频任务的失败码。`urllib.parse` 的语义（主机大小写保留、`parse_qs` 丢空值、`geturl` 只小写 scheme）单独复刻在 `url.ts`，因为 `new URL` 会改写清单里的规范 URL。Date/Author: 2026-11-16 / Codex。
 - Decision: 平台传输层记录响应头时删掉 `Content-Encoding`，由 `fetch` 独占解压；`decodeResponseBody` 的解压分支只服务直接传入压缩正文的调用方。Rationale: Node 22.22.2 的 undici 与 Deno 2.9.1 都在读取正文时解压并保留响应头，若按头再解一次，所有 B 站与小红书请求都会以「正文无法解码」失败（真实公网复现，见 gaps「真实公网冒烟结果」）。不采用「按魔数嗅探是否仍需解压」的做法：那要靠猜测区分同一语义的两种正文，错误会落在解析而非请求层。Date/Author: 2026-11-16 / Codex。
-- Decision: 发行包用「随包 Deno + 外置 `node_modules`」直接跑 `src/cli.ts`，不做 `deno compile`、不引入运行时打包器；宿主按「四件资产齐全」自动选代，缺一回落 Python。Rationale: `deno compile` 会因内嵌 `.node` 找不到同目录 `onnxruntime.dll` 而回退系统旧版（已实测报 API 版本不足）；仓库里保留源码树让打包产物与测试跑同一份代码，不需要额外的 bundle 步骤去解释「线上线下不一致」。回落而不是编译期开关，是为了让「打包脚本没跑」表现为可用的旧行为，而不是启动即失败。Date/Author: 2026-11-16 / Codex.
+- 发行决定以桌面宿主的 `worker_launch` 和发行资源清单为准。宿主只启动随包 Deno 和 `resources/worker-ts/` 中的入口，缺少运行资源会报告 `WORKER_RUNTIME_UNAVAILABLE`。Python 参考实现保留在开发环境。
 - Decision: `--allow-run` 暂不按程序名收窄，接受整条 `--allow-run`。Rationale: `APP_YTDLP_PATH` 可以指向任意绝对路径，按名收窄需要在宿主侧解析后再注入白名单，而漏掉一个程序在生产里表现为下载/转码失败；worker 本身是随包签名的可信代码，stdin 请求已有闭集校验。收窄列为打包前的硬化项。Date/Author: 2026-11-16 / Codex.
 - Decision: 停止支持 macOS Intel，发布目标收窄为 Windows x64 与 macOS Apple Silicon。Rationale: `onnxruntime-node@1.29.0` 不提供 `darwin/x64` 二进制，维持 Intel 需要换用 napi-v3 的 `1.20.1` 并长期并行两套版本策略，还要为 Intel 维护独立的 Python 运行时与安装包；产品不为一个已停止供货的架构承担这份维护成本。发行工作流、macOS 验收工作流、构建脚本的 target 闭集、`make-macos-dmg.sh` 与 Rust 资源标识同步删除 `macos-x64`，已有 Intel 用户停留在最后一个支持该平台的版本。Date/Author: 2026-11-16 / Codex.

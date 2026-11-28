@@ -2,7 +2,7 @@
 
 ## Intent
 
-When a local security product is running, the Windows installer tells the user before it writes any file. Field report on 2026-10-20: a first install stopped at `resources/python/Lib/site-packages/sklearn/.libs/msvcp140.dll` with `Error opening file for writing`, and the reporter confirmed 360 Total Security as the cause. The payload writes 36,588 files, so the realtime scanner holds the install open for minutes and the first refused write ends the run with an English dialog naming a file the user has never seen.
+The interactive Windows installer checks for supported security products before copying its payload. A field report on 2026-10-20 traced an `Error opening file for writing` failure in the Python-era installer to 360 Total Security.
 
 The installer now detects 360 Total Security, 火绒, and Tencent PC Manager by process name, then shows one Chinese message before the copy step: which product was found, that it may block the write, that the install directory should be added to its trust list, that `忽略` must not be used, and that the default install location is preferable to Program Files.
 

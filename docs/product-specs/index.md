@@ -18,19 +18,19 @@
 
 - `2026-11-13-worker-typescript-rewrite.md` — 自有 worker 从 Python 换成 TypeScript，只实现当前 SenseVoice ONNX 模型，并以稳定接口支持后续模型接入；全新安装默认使用 ONNX，显式指定其他模型时返回错误。保留工作间、网页笔记和安全边界；官方独立 yt-dlp 内置 Python 获准作为唯一第三方例外，验收全程自动化。
 
-- `2026-11-09-project-rename-locus.md` — 改名为 Locus 并去品牌化命名：`worker_core` → `worker_core`、`APP_*` → `APP_*`、`pro.8xf.app` → `pro.8xf.app`、磁盘契约与日志去掉品牌；品牌名收敛为三处常量，文案用 `{{product}}` 占位。域名、仓库与部署目录另按运维动作处理。
+- [Locus 命名与标识](2026-11-09-project-rename-locus.md) 记录品牌名称、Python 包名 `worker_core`、环境变量前缀 `APP_`、应用标识符 `pro.8xf.app` 和磁盘文件名。
 
 - `2026-11-01-data-storage-location.md` — 基础设置的统一数据存储位置；任务/笔记/合集、模型、运行组件与缓存可恢复迁移，凭据/设置/日志固定保留，兼容旧输出目录与明确清理旧副本。
 
 - `2026-10-20-windows-installer-security-software-warning.md`：Windows installer detects 360 Total Security, 火绒, and Tencent PC Manager before writing files and shows one Chinese message with the trust-list and install-location guidance; silent and passive installs skip the message.
 - `2026-11-09-windows-installer-preflight.md`：安装前测量目标卷可用空间与 `$INSTDIR` 可写性，交互安装失败时给中文提示并可换目录重试，静默/被动/更新只记录不阻断；每次安装追加一份 `$TEMP\install.log` 步骤日志。
-- `2026-10-20-lightweight-installer-runtime-trim.md`：现有 Python worker 的默认 ONNX 模型与按需 PyTorch 运行组件；TypeScript 重写后的模型范围见 `2026-11-13-worker-typescript-rewrite.md`。
+- [Python 安装包体积规格](2026-10-20-lightweight-installer-runtime-trim.md) 记录当时的 ONNX 与可选 PyTorch 组件。当前桌面端的模型范围见 [TypeScript worker 规格](2026-11-13-worker-typescript-rewrite.md)。
 - `2026-09-19-v0.3.8-desktop-release.md` — v0.3.8 desktop release scope and acceptance; bundled `yt-dlp` upgrade 2026.7.4 -> 2026.8.19 to restore YouTube media-stream downloads for already-installed users, plus a read-only current-version line in Settings.
 - `2026-09-19-v0.3.7-desktop-release.md` — v0.3.7 desktop release scope and acceptance; bounded Douyin share-page retry and the neutralized activation-panel title.
 - `2026-09-05-v0.3.6-desktop-release.md` — v0.3.6 desktop release scope and acceptance.
 
 - `archive/2026-06-18-installer-distribution.md` — Historical lightweight-installer distribution baseline; model-acquisition behavior superseded by `2026-07-27-selectable-asr-model-on-demand-download.md`.
-- `2026-06-23-desktop-one-click-updates.md` — Low-noise desktop update reminders and one-click upgrades via GitHub Releases static `latest.json`.
+- [Desktop one-click updates](2026-06-23-desktop-one-click-updates.md) documents the earlier updater. The current release workflow distributes Windows x64 and macOS Apple Silicon installers.
 - `2026-07-05-app-local-cache-dir-rename.md` — Use `cache/` for the app-local temporary task area and retire the legacy worker env contract.
 - `2026-07-05-desktop-diagnostics-logs.md` — Local desktop diagnostics log for installer/runtime debugging, including YouTube JavaScript runtime failures.
 - `2026-07-05-youtube-js-runtime-packaging.md` — Bundle Deno as the packaged JavaScript runtime needed by `yt-dlp` for clean-machine YouTube extraction.
@@ -56,7 +56,7 @@
 - `2026-07-10-desktop-process-supervision-cancellation.md` — Truthful cancellable worker/model-download lifecycle with platform process-tree termination and preservation of partial local artifacts.
 - `2026-07-16-local-media-file-import.md` — Single-file local video/audio import with opaque Rust-owned selection tokens, normalized local WAV transcription, and strict path secrecy.
 - `2026-07-18-process-video-request-contract-v3.md` — Minimal URL-only desktop intent, Rust-owned ASR configuration, and strict v3 worker execution request.
-- `2026-07-27-selectable-asr-model-on-demand-download.md` — Two selectable local ASR models, model-snapshot task submission, and selected-model on-demand download with automatic resume.
+- [On-demand ASR model download](2026-07-27-selectable-asr-model-on-demand-download.md) records the original two-model design. The v13 desktop contract accepts SenseVoice Small ONNX for new tasks and model preparation.
 - `2026-08-25-xiaohongshu-platform-subtitle-first-transcript.md` — Reuse verified Xiaohongshu platform SRT subtitles before local ASR in the existing single-link transcription flow; missing or malformed subtitles fall back to ASR, with no standalone subtitle-download UI.
 
 ## History & Workspace
@@ -66,7 +66,7 @@
 - `2026-10-31-client-surface-unification.md` — 以当前主界面统一客户端确认、结果、草稿、设置、账号、模型、历史和笔记弹窗的平面样式，保留真实流程与保护边界。
 
 - `2026-10-31-sidebar-note-actions.md` — Seven sidebar note actions, independent Pinned section, manual display names, canonical source operations, and confirmed permanent deletion with durable cleanup.
-- `2026-10-31-llm-note-titles.md` — Automatic LLM note titles after saved transcription, submission-time cloud and one-Credit disclosure, and persistent local title metadata.
+- [Automatic note titles](2026-10-31-llm-note-titles.md) covers transcript sampling after a new media note is saved, title metadata, and the retry notice.
 - `2026-10-30-desktop-sidebar-home.md` — Approved sidebar and Home redesign, real local history/artifact navigation, compact media composer, and additional capability decisions.
 
 - `2026-07-10-history-task-restore-ownership.md` — Controller-owned history restoration that rejects active workflow switches and prevents stale operation overwrite.
@@ -76,12 +76,12 @@
 - `2026-07-12-desktop-density-history-toolbar-polish.md` — Intrinsic History height, clearer secondary typography, and a quieter grouped desktop toolbar.
 - `2026-07-12-task-workspace-visual-hierarchy.md` — Restrained hierarchy cleanup for local transcript and AI workspaces without changing product, privacy, or workflow boundaries.
 - `2026-10-24-transcript-toolbar-actions.md`：结果工作区文字稿工具栏三动作合并规格——「定位文字稿」（未保存编辑拦截）、「复制文字稿」（复制磁盘 `transcript.txt` 正式稿，不受未保存编辑影响）、「整理文字稿」（经 retry_insights `transcript` target 分段 LLM 中度整理，落盘独立 `polished.txt`，成功后按钮变回「复制文字稿」优先复制整理稿，原稿不动）。
-- `2026-10-24-summary-agent-runtime.md`：要点总结改经 agent_runtime 顺序交付 Mermaid 脑图与 Markdown 总结，保留既有产物、前端契约和每次实际 LLM 调用一次 checkout 的计费规则。
+- [要点总结](2026-10-24-summary-agent-runtime.md) 定义 Mermaid 脑图和 Markdown 总结的交付顺序与产物契约。
 
 ## AI Insight
 
-- `2026-11-10-llm-byok-custom-providers.md` — v0.6.1 自定义 LLM 配置（BYOK）：设置里添加自己的 OpenAI 兼容 API，预设供应商 + 可自由输入、系统钥匙串存 key、测试连接走 worker 最小 chat 探针、多配置与启用切换；与 Locus 托管并存且默认不变，切到 BYOK 不扣 AI Credit、不需登录，草稿检索仍走 server。设计见 `docs/design-docs/2026-11-10-llm-byok-architecture.md`。
-- `2026-10-25-intelligent-extraction-agent-runtime.md` — 三个工作间目标统一使用 agent_runtime，保留产物与隐私契约，删除旧生成目录。
+- [自定义 LLM 配置](2026-11-10-llm-byok-custom-providers.md) 描述供应商切换、系统凭据库和连接测试。BYOK 请求不扣托管额度，桌面操作入口的资格检查见[当前架构](../ARCHITECTURE.md)。
+- [工作间生成规格](2026-10-25-intelligent-extraction-agent-runtime.md) 定义要点总结、文字稿解剖和启发灵感的交付与隐私边界。
 - `2026-07-06-personalized-insight-preferences.md` — Six-field local Inspiration Profile v2 plus per-run six-step generation preferences.
 - `2026-10-20-generate-draft.md` — `生成文字稿` 四规格合并：单条 `Insight` 种子成稿（单种子、额度 1 次尝试=1 额度、本地优先隐私边界）；确认页 9 选 1 可改目标平台（取代 `suitable_use` 平台来源，视频号/抖音/Tiktok/X→抖音文体）；结果可编辑落盘 `ai/draft.md` + 重新生成重走首次确认页；渲染优先视图（编辑/渲染模式切换、全屏、无下载）。分栏布局与下载按钮已被渲染优先节取代，保存与重新生成条款继续有效。
 - `2026-10-20-ai-detail-sheet-fullscreen.md`：三个 AI 详情 tab 共用全屏切换，关闭弹层时退出全屏，常规尺寸仍按内容收缩。

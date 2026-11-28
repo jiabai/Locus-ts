@@ -6,7 +6,7 @@
 
 <sub>开源版 Google NotebookLM · 本地优先 · 视频与网页即来源</sub>
 
-Paste a video link, a web page, or a local media file. Locus keeps it on your machine, transcribes it, and turns it into a searchable notebook with summaries, mindmaps, and grounded insight prompts.
+Paste a video or article link, or choose a local media file. Locus saves transcripts and articles as searchable local notes. Open a note in Studio to generate a summary, mindmap, analysis, ideas, or a draft.
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square)](LICENSE)
 [![Open Source · NotebookLM alternative](https://img.shields.io/badge/Open%20Source-NotebookLM%20alternative-7c3aed?style=flat-square)](#locus-vs-google-notebooklm)
@@ -19,27 +19,26 @@ Paste a video link, a web page, or a local media file. Locus keeps it on your ma
 
 **Locus is an open-source alternative to Google NotebookLM.** NotebookLM turns the documents you upload into a grounded notebook; Locus does the same job for the sources NotebookLM cannot handle well — video links, web pages, and local media — and does the heavy lifting on your own machine instead of in a cloud pipeline.
 
-> 一句话：**把视频、网页和本地音视频变成你的本地笔记库**——转写、摘要、思维导图、要点与解剖都在本机完成，只有你确认的 AI 步骤才会把文字发出去。
+> 视频转写和网页正文提取在本机完成。新建媒体笔记时，自动标题会把文字稿发送给模型供应商，短稿使用全文，长稿从开头、中间和结尾取样。工作间工具在确认后发送生成所需的文本。
 
 > [!NOTE]
 > Licensed under **Apache-2.0**; the desktop client, worker, and server all live in this repository.
 
 > [!NOTE]
-> This repository is **Locus-ts**, the working copy for the TypeScript worker rewrite. Released builds run the TypeScript worker in `worker-ts/` on the bundled Deno runtime; `worker/worker_core/` remains as the Python baseline that generates cross-language goldens and backs development-time tests, and it is no longer packaged. Remaining work is macOS startup and packaging verification. The target scope narrows ASR to `iic/SenseVoiceSmall-onnx` behind a replaceable `Transcriber` interface, while media handling, local notes, Studio tools and the security boundary remain unchanged. See the [product spec](docs/product-specs/2026-11-13-worker-typescript-rewrite.md), [target architecture](docs/design-docs/2026-11-13-typescript-worker-architecture.md) and [active plan](docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md).
+> Desktop builds from this repository run `worker-ts/` on bundled Deno. The Python implementation in `worker/worker_core/` supplies reference outputs for development tests. Current builds support the `iic/SenseVoiceSmall-onnx` transcription model. Platform verification and outstanding release checks are tracked in the [worker plan](docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md).
 
-```text
-video link / web page / local media file
-  -> download or system WebView extraction -> ffprobe -> 16 kHz mono audio
-  -> SenseVoice Small local transcription -> saved local note
-  -> optional, separately confirmed: summary / mindmap / insights / dissection / draft
-```
+| Source | How Locus creates the note |
+| --- | --- |
+| Supported video link | Download the media and use available subtitles, or transcribe the audio locally. |
+| Local video or audio file | Validate the media, extract audio, and transcribe it locally. |
+| Web article | Extract the title and body in the system WebView and save the text and Markdown. |
 
 > [!IMPORTANT]
 > Locus is for public videos, videos you own, or videos you are authorized to process. It does not bypass platform login walls, CAPTCHA, DRM, copyright restrictions, or privacy boundaries.
 
 ## Building from source
 
-This repository ships source only; installers are produced by the release workflow in `.github/workflows/` from a tag build. Build locally with `node scripts/build-installer.mjs --target <windows-x64|macos-arm64>` followed by the Tauri build. macOS builds are ad-hoc signed, not notarized: the first launch needs a one-time **System Settings → Privacy & Security → Open Anyway**.
+The release workflow builds a Windows x64 NSIS installer and a macOS Apple Silicon DMG. For a local installer, install the dependencies and set the media archive path in Quick Start, then run `node scripts/build-installer.mjs --target windows-x64` on Windows or use `--target macos-arm64` on an Apple Silicon Mac. The script prepares resources and invokes Tauri. macOS builds use ad-hoc signing. If Gatekeeper blocks the first launch, use **System Settings → Privacy & Security → Open Anyway**.
 
 ## Locus vs Google NotebookLM
 
@@ -47,7 +46,7 @@ This repository ships source only; installers are produced by the release workfl
 | --- | --- | --- |
 | License / hosting | Proprietary, cloud-only | **Apache-2.0**, an app you install and run |
 | Sources | Uploaded documents, some video URLs | Video links, public web pages, local media files |
-| Where media is processed | Uploaded to Google | **On your machine** — media, transcripts, model caches stay local |
+| Where media is processed | Uploaded to Google | **On your machine** for media processing and transcription. Title and Studio requests send text to the selected model provider. |
 | Transcription | Cloud ASR | **SenseVoice Small, local** |
 | Grounded artifacts | Overviews, mindmaps, reports, study aids | Summary, Mermaid mindmap, insight topics, transcript dissection, platform-style draft |
 | Source-grounded chat | Yes, with citations | **Not yet** — Locus generates artifacts, not follow-up answers |
@@ -62,7 +61,8 @@ Honest boundary: Locus is not a feature-for-feature clone. It covers the *source
 - Video download through `yt-dlp` with focused Douyin / Xiaohongshu / Bilibili fallbacks and a 20-minute per-download budget; valid Xiaohongshu platform subtitles are reused instead of running ASR.
 - Web pages loaded in a system WebView and saved as local Markdown with source URL and extraction time.
 - Local transcription uses SenseVoiceSmall-ONNX. The first media task downloads any missing model files.
-- Separately confirmed AI steps — summary, mindmap, insight topics, transcript dissection, platform-style draft — through server-managed LLM checkout and quota. A failed AI step leaves the transcript intact and can be retried alone.
+- Studio has four separately confirmed tools. Summary also produces a mindmap. The other tools analyze the source, suggest topics, and generate a draft. A failed generation can be retried from the saved note.
+- Model calls can use Locus-managed credit or your own API key (BYOK). BYOK calls are billed by your provider. The desktop UI still checks managed AI eligibility before manual generation, and draft research needs a signed-in account for AnySearch.
 - Automatic LLM note titles, a per-user Web dashboard with email-OTP login, and a local-only diagnostic export.
 - Windows installer preflight for free space and writability, with a step log at `%TEMP%\install.log`.
 
@@ -73,25 +73,30 @@ One source at a time; this is a local notebook, not a general downloader or batc
 | Principle | What it means |
 | --- | --- |
 | Local-first | Videos, audio, transcripts, model caches, and history stay on your machine. |
-| Open source | Apache-2.0; desktop client, worker, and server in one repository; the AI steps can be skipped entirely. |
+| Open source | The Apache-2.0 repository includes the desktop client, worker, and account server. |
 | Notebook, not a downloader | Every source becomes a reusable local note instead of a one-off export. |
-| Two-stage AI | Download and transcription run first; each AI step needs a separate confirmation and quota check. |
+| AI generation | New media notes automatically request a title from a transcript excerpt. Studio tools and transcript polishing run on confirmation. |
 
 ## Quick Start
 
+For Windows development, install Node.js, Rust and Visual Studio C++ Build Tools with the x64 redistributable. Run these commands from the repository root. Supply an archive containing the target platform's ffmpeg and ffprobe binaries. If they come in separate archives, also set `APP_FFPROBE_ARCHIVE_URL`.
+
 ```powershell
-uv sync --dev
-Push-Location app; npm install; Pop-Location
-Push-Location server; npm install; Pop-Location
-npm --prefix app run tauri -- dev
+npm ci --prefix app
+npm ci --prefix worker-ts
+$env:APP_FFMPEG_ARCHIVE_URL = 'C:\path\to\ffmpeg-archive.zip'
+node scripts/build-installer.mjs --target windows-x64 --skip-tauri-build
+npm --prefix app run tauri:dev:fresh-worker
 ```
 
-Before claiming a change is complete, run the full gate set (see [docs/EXECUTION_GATES.md](docs/EXECUTION_GATES.md)):
+For server checks, install its dependencies with `npm ci --prefix server`. For Python reference tests, run `uv sync --dev`. Select the checks for the changed modules using the [execution gates](docs/EXECUTION_GATES.md).
 
 ```powershell
 uv run python scripts/validate_agents_docs.py --level WARN
 uv run ruff check worker
 uv run pytest worker/tests
+npm --prefix worker-ts run typecheck
+npm --prefix worker-ts test
 npm --prefix app test
 npm --prefix app run lint
 npm --prefix app run build
@@ -100,7 +105,7 @@ npm --prefix server run build
 cargo test --manifest-path app/src-tauri/Cargo.toml
 ```
 
-Build without packaging an installer with `npm --prefix app run tauri -- build --no-bundle`; the executable lands at `app/src-tauri/target/release/app.exe`. Local state lives in `%LOCALAPPDATA%\pro.8xf.app`.
+After preparing runtime resources, build a Windows executable with `npm --prefix app run tauri -- build --no-bundle`. The executable is written to `app/src-tauri/target/release/app.exe`. Settings and logs use the fixed app-local directory. The note library, models, and caches use the data location selected in Settings.
 
 ## Repository Map
 
@@ -118,8 +123,8 @@ Build without packaging an installer with `npm --prefix app run tauri -- build -
 
 ## Security Boundary
 
-- Only public, owned, or authorized sources; no login-wall, CAPTCHA, DRM, or privacy bypasses.
-- Only explicitly confirmed AI steps may send transcript text to the server-managed LLM provider. The account service never receives media, transcripts, insights, cookies, model caches, or local history.
+- Process public, owned, or authorized sources within the platform's access and privacy controls.
+- Automatic media titles send the transcript to the selected LLM provider, up to 12,000 characters. Longer transcripts are sampled from the beginning, middle, and end. Confirming a Studio tool or transcript polish sends the text needed for that operation. Model requests go directly to the managed or user-configured provider. The account service handles sign-in, entitlements, and managed checkout, and receives no source media, transcripts, insights, platform cookies, model caches, or local history.
 - Real `.env` files, SQLite databases, backups, logs, model caches, outputs, and secrets stay out of git.
 
 Full boundary: [docs/SECURITY.md](docs/SECURITY.md).

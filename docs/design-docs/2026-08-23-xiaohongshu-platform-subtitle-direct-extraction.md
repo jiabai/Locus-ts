@@ -15,9 +15,7 @@ note.video.mediaV2                 # JSON 字符串，不是对象
   -> track.url                       # 签名 SRT URL
 ```
 
-FrameQ 当前小红书 fallback 只读取 `note.video.media.stream` 下载 MP4，尚未主动读取
-`mediaV2.video.subtitles`。直接提取的正确方法是复用现有小红书页面解析和 HTTP transport，
-解码 `mediaV2` 后下载平台返回的 SRT，再交给现有 `find_subtitle_transcript` 解析。
+桌面 worker 解码 `mediaV2`，从平台提供的字幕轨中选取语言和资源地址。字幕下载通过校验后，由媒体准备流程解析为平台文字稿。实现见[轨道选择](../../worker-ts/src/sources/xiaohongshu/subtitles.ts)、[下载编排](../../worker-ts/src/sources/xiaohongshu/fallback.ts)和[字幕解析](../../worker-ts/src/media/subtitles.ts)。以下验证记录和 Python 模块划分对应 2026 年 8 月的实现。
 
 ## 2. 已验证事实
 
@@ -44,7 +42,7 @@ FrameQ 当前小红书 fallback 只读取 `note.video.media.stream` 下载 MP4�
 5. `xiaohongshu.page.decode_response_body`：解码 gzip/Brotli/deflate 并执行页面大小限制。
 6. `xiaohongshu.page.extract_initial_state`、`lookup_note`：提取并定位 note 对象。
 7. `xiaohongshu.transport.media_headers`：请求签名字幕 URL。
-8. `frameq_worker.subtitles.find_subtitle_transcript`：解析落地后的 `.srt` / `.vtt`。
+8. `worker_core.subtitles.find_subtitle_transcript` 解析已下载的 `.srt` 或 `.vtt` 文件。
 
 ## 4. 核心提取流程
 
@@ -152,7 +150,7 @@ write_subtitle_atomically(subtitle.body, output_path)
 
 本方案已由 product spec 和 ExecPlan 立项并完成实现，实际拆分为：
 
-1. **平台轨道解析**：`worker/frameq_worker/xiaohongshu/subtitles.py` 只负责 `mediaV2` 解码、轨道
+1. **平台轨道解析**。`worker/worker_core/xiaohongshu/subtitles.py` 负责 `mediaV2` 解码、轨道
    标准化、语言排序和 URL 安全校验的私有模块。
 2. **根适配器组合**：`xiaohongshu_fallback.py` 在 fallback 路径复用一次页面读取的 note 对象；
    `media.py` 只在成功的 XHS `yt-dlp` 路径触发一次独立 best-effort sidecar 探测。
@@ -179,9 +177,9 @@ write_subtitle_atomically(subtitle.body, output_path)
 
 ## 10. 权威来源
 
-- 小红书页面解析：`worker/frameq_worker/xiaohongshu/page.py`、`source.py`、`transport.py`。
-- 小红书视频下载适配：`worker/frameq_worker/xiaohongshu_fallback.py`、`streams.py`。
-- 通用字幕解析：`worker/frameq_worker/subtitles.py`。
+- Python 页面解析、来源和网络传输见 `worker/worker_core/xiaohongshu/` 下的 `page.py`、`source.py`、`transport.py`。
+- Python 下载适配见 `worker/worker_core/xiaohongshu_fallback.py` 和 `worker/worker_core/xiaohongshu/streams.py`。
+- Python 字幕解析见 `worker/worker_core/subtitles.py`。
 - 现有小红书安全边界：`docs/design-docs/2026-07-20-xiaohongshu-fallback-module-split.md`、
   `docs/SECURITY.md`。
 - 真实验证记录：`docs/references/2026-08-22-xiaohongshu-subtitle-probes.md`（四个公开视频的合并实测记录）。

@@ -39,7 +39,7 @@
 
 ## ASR 与验收
 
-现有默认路径使用 `funasr_onnx` 和 FSMN VAD。重写后使用同一模型权重、同一 FSMN VAD 文件与相同的前端、分段和解码规则，以现有 ONNX 生产路径为唯一 ASR 质量与性能基线；前端张量、CTC 解码结果与分段时间戳须与基线逐项比对。接口职责和适配边界见 `docs/design-docs/2026-11-13-typescript-worker-asr-boundary.md`。
+桌面端通过 `onnxruntime-node` 执行 SenseVoice 和 FSMN VAD。Python 参考实现使用 `funasr_onnx`，两者共用模型权重与 VAD 文件。验收以 Python ONNX 实现作为质量和性能基线，逐项比对前端张量、CTC 解码结果与分段时间戳。参见[ASR 适配边界](../design-docs/2026-11-13-typescript-worker-asr-boundary.md)。
 
 新实现必须验证长语音分块、句首丢词、跨停顿分段、时间戳、重复文本、无语音和纯音乐等情况。识别质量与性能使用同一固定语料、同一硬件和可复现的 Python ONNX 基线比较；验收全程自动化，自动参考文本须独立于候选生成，其结果是质量代理指标。无语音时沿用 `ASR_EMPTY_TRANSCRIPT` 失败语义，不写入虚构文字。具体门槛和执行方式以执行计划为准。
 

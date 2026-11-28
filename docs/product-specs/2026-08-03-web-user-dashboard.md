@@ -2,19 +2,19 @@
 
 ## Background
 
-Today the FrameQ server's `/login` page is a desktop-only OAuth-style handshake: a desktop client opens `https://frameq.8xf.pro/login?desktop=1&state=...&redirect_uri=frameq://auth/callback`, the user completes email-OTP verification in the browser, and the server's `AuthService.verifyEmailCode` returns a hard-coded `frameq://auth/callback?ticket=...&state=...` deep link that hands control back to the desktop app. The browser is never given its own session and there is no user-facing web page after login. The `redirect_uri` query parameter is currently not read by the server at all, and the login page front-end actively rejects any `redirect_uri` value other than `frameq://auth/callback`.
+Locus serves both desktop and browser sign-in at `/login`. Both use email OTP. Browser sign-in opens the dashboard. Desktop sign-in creates a browser session and a one-time ticket for the desktop app.
 
 Users and support staff occasionally want a browser-side view of their own account state (email, plan expiry, remaining AI Credits, activation-code binding) without having to open the desktop app. The Admin Web already demonstrates a working "email OTP → httpOnly session cookie + CSRF double-token → server-rendered page" pattern; this spec reuses that pattern for a per-user web dashboard and keeps the desktop deep-link flow untouched.
 
 ## Goals
 
 - Add a per-user Web dashboard at `GET /dashboard` that any signed-in user can reach in a browser.
-- Let a user complete email-OTP login in the browser and land on `/dashboard` instead of being forced into the `frameq://` deep link.
+- Browser users complete email-OTP sign-in and reach `/dashboard`.
 - Reuse the existing `desktop_login` OTP purpose so a single issued OTP can be verified by either the desktop ticket path or the new web-session path; OTP issuance, rate limiting, TTL, and delivery semantics stay unchanged.
-- Reuse the Admin Web session model: an httpOnly `frameq_user_session` cookie plus a non-httpOnly `frameq_user_csrf` cookie, with `Secure` driven by the existing `secureCookies` deployment flag.
+- Issue an HttpOnly `app_user_session` cookie and a script-readable `app_user_csrf` cookie. The deployment's `secureCookies` flag controls the `Secure` attribute.
 - Show account information and quota on the dashboard: email, entitlement expiry, AI Credit limit / used / remaining, reset time, `can_process`, `can_generate_ai`, and bound activation-code identity when available. This mirrors the desktop `/api/desktop/account` contract.
-- Keep the desktop client login flow behaviorally identical: `/login?desktop=1&...&redirect_uri=frameq://auth/callback` continues to return the deep-link `redirect_url` and never sets a browser session.
-- Make the dashboard the landing target for plain web logins: a user who reaches `/login` without `desktop=1` (or with an absent/non-deep-link `redirect_uri`) is routed to the web-session path and ends up at `/dashboard`.
+- Desktop sign-in returns the deep-link `redirect_url` and sets a browser session for the dashboard.
+- Plain web sign-in opens the dashboard.
 
 ## Non-goals
 
@@ -30,20 +30,19 @@ Users and support staff occasionally want a browser-side view of their own accou
 
 - The single `/login` HTML page continues to be served by `GET /login`.
 - The page's front-end script inspects the URL query:
-  - If `desktop=1` is present AND `redirect_uri` equals `frameq://auth/callback`, the page operates in **desktop mode**: it posts to `/auth/email/start` and `/auth/email/verify`. On success the server returns `{ ticket, redirect_url }` as before AND additionally sets the `frameq_user_session` + `frameq_user_csrf` cookies (see "Desktop Login Success Page" below). The page then renders a success panel instead of auto-navigating away. The `assertDesktopLoginRequest()` guard stays enforced for this branch.
+  - With `desktop=1`, a missing or empty `redirect_uri` defaults to `pro.8xf.app://auth/callback`. If the effective URI matches that callback, desktop mode posts to `/auth/email/start` and `/auth/email/verify`. Successful verification returns `{ ticket, redirect_url }`, sets both user cookies and displays the success panel.
   - Otherwise the page operates in **web mode**: it posts to `/user/auth/email/start` and `/user/auth/email/verify` and on success sets the returned cookies via the browser's normal cookie handling, then performs `window.location.href = "/dashboard"`. No deep link is invoked.
-- The desktop client continues to launch the browser with `desktop=1` and `redirect_uri=frameq://auth/callback`, so desktop logins keep using desktop mode.
-- A user typing `https://frameq.8xf.pro/login` directly in a browser (no query) lands in web mode.
-- Open-redirect hardening: in web mode the page MUST NOT accept an arbitrary `redirect_uri` query value and MUST NOT redirect to it. The only post-login destination in web mode is the fixed path `/dashboard`. The `redirect_uri` parameter is honored exclusively in desktop mode and exclusively when it equals `frameq://auth/callback`.
+- The desktop client supplies `desktop=1`, a state value and the registered callback. Opening `/login` without a query selects web mode.
+- Web mode redirects only to the fixed path `/dashboard`.
 
 ## Desktop Login Success Page
 
-After a successful desktop-mode OTP verification, the login page MUST NOT auto-navigate to the `frameq://` deep link. Instead it renders a success panel that:
+After a successful desktop-mode OTP verification, the login page displays a success panel with these actions.
 
 - Shows "登录成功" as the primary status.
-- Shows "此窗口可关闭，请返回并继续使用 FrameQ" as a secondary instruction.
+- Tells the user they can close the browser and return to Locus.
 - Shows a "去到 Web Dashboard" link pointing to `/dashboard` (the web session cookie was set by `/auth/email/verify`, so the link lands on the dashboard without re-auth).
-- Triggers the `frameq://auth/callback?ticket=...&state=...` deep link in the background (via `window.location.href = redirectUrl` after a short delay) so the desktop client receives the ticket and completes sign-in. The browser stays on the success panel because custom-scheme navigations do not unload the current page.
+- Triggers `pro.8xf.app://auth/callback?ticket=...&state=...` after a short delay so the operating system can pass the ticket to Locus.
 
 The desktop client contract is unchanged: `/auth/email/verify` still returns `{ ticket, redirect_url }` and the desktop client still exchanges the ticket for a `session_token` via `/api/desktop/sessions/exchange`. The only addition is that the same verify call now also creates a web session and sets its cookies, giving the user optional browser-side access to `/dashboard`.
 
@@ -53,22 +52,22 @@ The web session and the desktop session are independent: logging out of `/dashbo
 
 - Add `server/src/userAuth.ts` exporting a `UserAuthService` with:
   - `startEmailLogin({ email, ip, state })` that issues an OTP with the existing `desktop_login` purpose (no new purpose), reusing the store's `issueEmailOtp` and the same rate-limit / TTL / delivery-failure invalidation behavior as `AuthService`.
-  - `verifyEmailCode({ email, code, state })` that validates the OTP and creates a user web session, returning `{ sessionToken, csrfToken, session: UserSessionRecord }`. It does NOT issue a desktop ticket and does NOT return a `frameq://` redirect URL.
+  - `verifyEmailCode({ email, code, state })` validates the OTP and creates a web session, returning `{ sessionToken, csrfToken, session: UserSessionRecord }`.
   - `authenticate(sessionToken)` that looks up a session by token hash and returns the session record or `null`.
   - `validateCsrf(session, csrfToken)` using the same constant-time comparison as `AdminAuthService`.
 - Extend `server/src/auth.ts` `AuthService` with `verifyEmailCodeAndCreateWebSession({ email, code, state })` that atomically consumes the `desktop_login` OTP, creates a desktop ticket, AND creates a web user session in one store call. Returns `{ ticket, redirectUrl, sessionToken, csrfToken }`. This is the path used by `POST /auth/email/verify` (desktop mode) so the same verify call both hands the ticket to the desktop client via the deep link and sets the web session cookie so the user can optionally visit `/dashboard`. The existing `verifyEmailCode` method stays available for any caller that only needs a ticket, but the desktop route uses the new combined method.
 - Add `server/src/routes/userAuth.ts` registering:
   - `POST /user/auth/email/start` — same request schema as `/auth/email/start`, calls `UserAuthService.startEmailLogin`.
-  - `POST /user/auth/email/verify` — same request schema as `/auth/email/verify`, calls `UserAuthService.verifyEmailCode`, sets the `frameq_user_session` (httpOnly) and `frameq_user_csrf` (non-httpOnly) cookies with `SameSite=Lax`, `Secure` per the `secureCookies` flag, and `Max-Age` equal to the user session TTL. Returns `{ ok: true, redirect_url: "/dashboard" }` and does NOT return a `ticket`.
+  - `POST /user/auth/email/verify` calls `UserAuthService.verifyEmailCode`, sets both user cookies with `SameSite=Lax` and a `Max-Age` equal to the web session TTL, and returns `{ ok: true, redirect_url: "/dashboard" }`.
   - `POST /user/auth/logout` — validates the session cookie and CSRF, revokes the session, clears both cookies, returns `{ ok: true, redirect_url: "/login" }`.
-- Update `server/src/routes/desktopAuth.ts` `POST /auth/email/verify` to call `AuthService.verifyEmailCodeAndCreateWebSession` instead of `verifyEmailCode`. It sets the same `frameq_user_session` + `frameq_user_csrf` cookies (reusing the shared `setCookie` helper from `routes/cookies.ts`) and still returns `{ ticket, redirect_url }` so the desktop client contract is unchanged. Cookie attributes (`Secure`, `SameSite`, `Max-Age`, `HttpOnly`) match the web-mode verify route exactly.
+- In `server/src/routes/desktopAuth.ts`, `POST /auth/email/verify` calls `AuthService.verifyEmailCodeAndCreateWebSession`, sets the same user cookies with the same attributes as web verification, and returns `{ ticket, redirect_url }`.
 - Add `server/src/dashboardPage.ts` exporting `renderDashboardPage({ email, account, csrfToken })` that returns the HTML string for `/dashboard`. The page must:
   - Render the user's email, entitlement expiry, AI Credit limit / used / remaining / reset time, `can_process`, and `can_generate_ai`.
   - Render the bound activation-code identity (code prefix + redeemed-at) when one exists; otherwise show "未绑定激活码".
-  - Include a logout form that posts to `/user/auth/logout` with the `x-frameq-csrf` header populated from the cookie.
+  - Include a logout action that posts to `/user/auth/logout` with the session's CSRF token in the `x-app-csrf` header.
   - Contain clearly marked placeholder sections for task history, settings, and other future modules, with no fake data.
 - Add a dashboard route module (e.g. `server/src/routes/dashboard.ts`) registering:
-  - `GET /dashboard` — validates the `frameq_user_session` cookie; on failure redirects to `/login`. On success renders `renderDashboardPage` with the user's account snapshot.
+  - `GET /dashboard` validates `app_user_session`. It redirects to `/login` on failure and otherwise renders the user's account snapshot.
   - `GET /api/dashboard/account` — validates the cookie and returns the same account-and-quota JSON shape as the desktop `/api/desktop/account` contract (email, entitlement expiry, quota limit/used/remaining, reset time, `can_process`, `can_generate_ai`, bound activation identity). This is the data source the server-rendered page uses; exposing it as JSON is for future client-side refresh, not for third parties.
 - The user session TTL is `90` days, matching the existing desktop `SESSION_TTL_MS`, so web and desktop sessions have comparable lifetime.
 - `server/src/server.ts` wires `UserAuthService` and the new route modules into `buildServer`, reusing the existing `secureCookies` dependency. No new environmental configuration is required.
@@ -87,8 +86,8 @@ The web session and the desktop session are independent: logging out of `/dashbo
 
 ## User-visible Behavior
 
-- A user opens `https://frameq.8xf.pro/login` in a browser (web mode), enters email, receives a 6-digit code, verifies it, and lands on `/dashboard` showing their email, plan expiry, remaining AI Credits, and `can_process` / `can_generate_ai` flags.
-- A user opens the desktop client, clicks sign-in, completes the browser OTP in the desktop-mode login page. After verification the page shows a success panel: "登录成功", "此窗口可关闭，请返回并继续使用 FrameQ", and a "去到 Web Dashboard" link. The desktop client receives the ticket via the deep link and signs in. The user can close the browser window, or click the link to open `/dashboard` (already authenticated via the cookie set by the same verify call).
+- A user opens `/login` on the Locus site, enters their email and six-digit code, and reaches `/dashboard` with email, plan expiry, remaining AI Credits and processing capabilities.
+- A user signing in from the desktop sees the success panel and can open the dashboard using the browser session created by that same verification. Locus receives the ticket through the deep link.
 - A user on `/dashboard` can click logout and is returned to `/login`.
 - Refreshing `/dashboard` while the session cookie is valid keeps the user on `/dashboard`; with an expired or absent cookie, the user is redirected to `/login`.
 - Logging out of `/dashboard` does not sign out the desktop client; the desktop bearer token stays valid until it expires or is revoked via `POST /api/desktop/logout`.
@@ -96,8 +95,8 @@ The web session and the desktop session are independent: logging out of `/dashbo
 
 ## Security and Compliance
 
-- Only email-OTP-verified users obtain a `frameq_user_session` cookie. OTP issuance reuses the existing rate-limit, IP capture, TTL, and delivery-failure invalidation.
-- The session cookie is `HttpOnly` and `Secure` (when `secureCookies` is true); the CSRF cookie is non-httpOnly so the front-end can read it into the `x-frameq-csrf` header. `SameSite=Lax` is the minimum; dashboard write operations (logout, future mutations) require both the session cookie and a matching CSRF header.
+- Only email-OTP-verified users obtain an `app_user_session` cookie. OTP issuance shares the existing rate limit, IP capture, TTL and delivery-failure invalidation.
+- Logout requires the session cookie and a matching `x-app-csrf` header.
 - No open redirect: web mode ignores any caller-supplied `redirect_uri` and only ever lands on `/dashboard` or `/login`.
 - Dashboard pages set `cache-control: no-store` and are not cached by intermediaries.
 - The dashboard must not render API keys, LLM config secrets, raw video URLs, file paths, transcripts, or notes that may contain support details. It renders only account and quota fields plus the activation-code prefix (not the full code).
@@ -106,11 +105,11 @@ The web session and the desktop session are independent: logging out of `/dashbo
 ## Acceptance Criteria
 
 - `GET /login` with no query renders the login page in web mode; submitting email + code lands the browser on `/dashboard`.
-- `GET /login?desktop=1&state=...&redirect_uri=frameq://auth/callback` renders the login page in desktop mode; the verify response returns a `frameq://auth/callback` `redirect_url` and `ticket`, AND sets the `frameq_user_session` + `frameq_user_csrf` cookies. After verify the page shows the success panel ("登录成功", "此窗口可关闭，请返回并继续使用 FrameQ", "去到 Web Dashboard" link) and triggers the deep link in the background.
-- Desktop deep-link behavior is preserved: the desktop client still receives the ticket via `frameq://auth/callback?ticket=...&state=...` and exchanges it for a `session_token` via `POST /api/desktop/sessions/exchange`.
-- After a desktop-mode verify, the `frameq_user_session` cookie set by the same call is accepted by `GET /dashboard` (200) and `GET /api/dashboard/account` (200) without any additional login.
+- Desktop verification returns the registered `pro.8xf.app://auth/callback` deep link and a ticket, sets both user cookies, displays the success panel and triggers the deep link.
+- Locus exchanges the ticket and state for a `session_token` via `POST /api/desktop/sessions/exchange`.
+- After desktop verification, `GET /dashboard` and `GET /api/dashboard/account` accept the same browser session and return 200.
 - Logging out of `/dashboard` (`POST /user/auth/logout`) revokes only the web session; the desktop bearer token still works for `/api/desktop/account` until it expires or `/api/desktop/logout` is called.
-- A web-mode `redirect_uri` query value other than `frameq://auth/callback` is ignored (web mode still used) rather than throwing, because web mode never trusts `redirect_uri`.
+- An unrecognized redirect URI selects web mode and the browser uses the fixed dashboard destination.
 - `GET /dashboard` without a valid session cookie redirects to `/login`.
 - `GET /dashboard` with a valid session renders the user's email, expiry, AI Credit limit/used/remaining, `can_process`, `can_generate_ai`, and bound activation-code prefix.
 - `GET /api/dashboard/account` returns 200 with the account JSON for a valid session, 401 otherwise.

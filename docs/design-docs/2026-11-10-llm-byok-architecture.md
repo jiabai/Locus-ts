@@ -1,89 +1,26 @@
 # 自定义 LLM 配置（BYOK）架构设计
 
-| 字段 | 值 |
-| --- | --- |
-| 状态 | Confirmed，2026-11-10 用户确认五项产品决策 |
-| 创建日期 | 2026-11-10 |
-| 作者 | WorkBuddy |
-| 关联文档 | `docs/product-specs/2026-11-10-llm-byok-custom-providers.md`、`docs/exec-plans/completed/2026-11-10-v0.6.1-llm-byok-plan.md` |
-| 决策性质 | 新增第二条 LLM 配置来源；改持久化、worker 环境变量注入与冻结契约 |
+2026-11-10 确认的设计由 Rust 管理凭据，桌面 worker 调用用户选择的 OpenAI 兼容供应商。桌面默认使用 Locus 托管服务。[产品规格](../product-specs/2026-11-10-llm-byok-custom-providers.md) · [实施与验收记录](../exec-plans/completed/2026-11-10-v0.6.1-llm-byok-plan.md)
 
-## 问题
+## 设置和凭据
 
-现状有三条彼此矛盾的事实：
+用户在「设置 → 模型」添加、编辑、删除或启用供应商。预设提供接口地址和候选模型，也可以手动输入。保存新密钥时由密码输入框通过 Tauri IPC 交给 Rust。编辑已有配置时，界面通过 `has_key` 判断是否有已保存的密钥，仅显示占位提示。[模型设置窗口](../../app/src/features/settings/LlmProviderSheet.tsx) · [前端 IPC 客户端](../../app/src/settingsClient.ts)
 
-1. **worker 已经支持本地静态 LLM**。`worker/worker_core/ai_runtime.py:156-175` 的 `build_insight_provider()` 在 `APP_LLM_SOURCE != "server"` 时走 `_build_single_call_provider()`，读 `APP_LLM_PROVIDER / BASE_URL / API_KEY / MODEL / TIMEOUT_SECONDS`，调用是 OpenAI 兼容协议；`llm.py:55` 的 provider 白名单为 `openai | openai_compatible`，无硬编码供应商或模型。
-2. **桌面端与 worker 又主动堵死这条路**。`app/src-tauri/src/worker_runtime/command.rs:153,270,372` 对每条 worker 命令设置 `env_remove: legacy_local_llm_env_removals()`（5 个 `APP_LLM_*`），`command.rs:457-475` 有断言锁死；`settings.rs:45-64` 的 .env 模板写「Do not put APP_LLM_* keys here」，保存配置时还会删掉这些键；`worker/worker_core/config.py:9-15` 再从用户 .env 剥离一次。
-3. **契约与配额把 AI 生成绑在 server**。`contracts/desktop-worker-contract.json:1461` 写死 `aiGeneration.serverManagedLlmCheckout: true`；`server/src/routes/desktopLlm.ts:29-71` 每次 checkout 校验 entitlement、扣一次 AI Credit，并把管理员 AES 加密的长期供应商 key 解密后明文下发（`server/src/llmConfig.ts:19-25`）。
+`llm_providers.json` 保存在固定的应用数据目录，包含 `schema_version`、`source`、`active_id`、`providers`。每条配置保存 `id`、`label`、`provider`、`base_url`、`model`、`timeout_seconds`。Rust 使用系统凭据管理器单独保存密钥，服务名为 `pro.8xf.app.llm`，账户标识为配置 ID。托管密钥由服务端管理员维护。[本机配置和凭据存储](../../app/src-tauri/src/llm_providers.rs)
 
-所以 BYOK 不需要新写一条 LLM 调用链，真正的工作是：**安全地存配置 → 按来源决定注入什么 → 放行/移除对应环境变量 → 同步冻结契约 → 加 UI 与探针**。
+Tauri 顶层命令参数使用 camelCase，例如保存和测试连接传入 `apiKey`。嵌套的 `provider` 和 `config` 对象使用 serde 定义的 snake_case，包括 `base_url` 和 `timeout_seconds`。[IPC 参数测试](../../app/src/settingsClient.test.ts)
 
-## 方案对比
+## 测试连接
 
-| 方案 | 做法 | 取舍 | 结论 |
-| --- | --- | --- | --- |
-| A. server 代管 BYOK | 用户 key 上传 server，由 server 代调供应商 | 密钥离开本机、仍需登录与配额语义，违背本地优先；server 与生产配置都要改 | 否决 |
-| B. WebView 前端直连 | React 里直接 fetch 用户 API | CORS、key 暴露在 JS 层与 DevTools、AI 生成实际在 worker 里无法复用 | 否决 |
-| C. 放开明文 `.env` | 直接允许填写 `APP_LLM_*` | 与现行三层删除策略冲突，诊断包 / 备份 / 其他进程都有泄漏面 | 否决 |
-| D. **本机钥匙串 + Rust 注入 + worker 复用**（选定） | key 存系统钥匙串，元数据存 app-local JSON；Rust 按来源注入；worker 复用现成 provider 分支 | 改动集中在桌面端，密钥不出机，几乎不动 worker 调用逻辑 | **采用** |
+Rust 通过随包 Deno 启动 TypeScript worker 的 `--probe-llm-stdin` 模式，将 `base_url`、`api_key`、`model`、`provider` 写入子进程标准输入。探针向所选供应商发送一次真实 chat 请求，输出上限为 1 token，超时为 15 秒。供应商可按实际请求计费。标准输出仅返回 `ok`、`error_code`、`latency_ms`。前端通过固定错误码展示失败原因。[探针实现](../../worker-ts/src/ai/llm-probe.ts) · [桌面契约](../../contracts/desktop-worker-contract.json)
 
-## 数据流
+## 生成和计费
 
-### 配置存储
+| 来源 | Rust 提供的配置 | LLM 调用 |
+| --- | --- | --- |
+| Locus 托管 | 为 AI 任务提供结账地址、会话及请求标识，移除本地供应商环境变量 | worker 向账号服务申请结账，按托管调用尝试扣除 AI Credit，再请求供应商 |
+| 我自己的 API | 为 AI 任务设置 `APP_LLM_PROVIDER`、`APP_LLM_BASE_URL`、`APP_LLM_API_KEY`、`APP_LLM_MODEL`、`APP_LLM_TIMEOUT_SECONDS` | worker 使用所选供应商凭据直接发起请求，费用由供应商结算 |
 
-- `llm_providers.json`（app-local，Rust owner，新文件，**不进任务产物白名单**）：
-  `{ schemaVersion, source: "managed" | "byok", activeId, providers: [{ id, label, provider, baseUrl, model, timeoutSeconds, createdAt }] }`
-  —— **不含 key**。
-- API Key 存系统钥匙串：service `pro.8xf.app.llm`，account 为 provider id。
-- 抽象 `SecretStore` trait + `KeyringSecretStore` 实现；`#[cfg(test)]` 用内存 mock，CI / Linux 不依赖真实钥匙串。前端拿到的配置对象里 key 字段恒为 `null`，另有 `hasKey: boolean`；编辑已有配置时不回传明文。
-- `settings.rs` 的 `APP_SETTINGS_SCHEMA_VERSION` **保持 2 不变**：`migrate_settings_schema()` 在版本不匹配时会把 `APP_ASR_MODEL` 一并重置为默认值（见 `settings.rs:376-399`），bump 会让所有现有安装触发一次意外的 ASR 模型回退。BYOK 配置在独立文件里，与 .env 的 schema 版本没有任何耦合。三份 .env 模板保留「不要在 .env 里写 LLM 密钥」，补一句「自定义模型请在设置里管理」。
+工作间四件工具、笔记标题和文字稿整理通过 `retry_insights` 使用所选来源。草稿检索使用服务端 anysearch。Rust 收到已退出登录用户的 BYOK 草稿请求时返回 `AI_DRAFT_REQUIRES_LOGIN`。密钥只通过子进程运行配置或探针标准输入传递，任务文件和诊断导出不得包含密钥。[命令构造](../../app/src-tauri/src/worker_runtime/command.rs) · [生成入口](../../app/src-tauri/src/video_processing/retry_insights.rs) · [worker 模型配置](../../worker-ts/src/ai/config.ts)
 
-### 测试连接
-
-Rust command → 启动 worker CLI 新参数 `--probe-llm-stdin` → stdin 传封闭四字段 `{ base_url, api_key, model, provider }`（契约 v12 的 `llmProbe.request` 设了 `additionalProperties: false`，且契约遍历测试禁止出现含 `timeout` / `deadline` / `watchdog` 的键名）→ worker 复用 `_build_single_call_provider()` 发一条 `max_tokens=1` 的极短 chat → 输出结构化结果 `{ ok, error_code, latency_ms }`。探针超时由 worker 模块常量 `PROBE_TIMEOUT_SECONDS = 15` 控制，不进入跨语言契约。
-
-错误分类为固定码（网络失败、鉴权失败、模型不存在、超时、限流、响应非法），**不回显供应商原始响应体、不回显 key**。任何进入日志的文本先过 `diagnostics.rs:93-186` 的 `sanitize_diagnostic_text`。
-
-### 实际生成
-
-`build_worker_command_spec(paths, invocation, server_managed_llm, byok_llm)` 按来源分支：
-
-| 来源 | LLM 环境变量 | `env_remove` | anysearch |
-| --- | --- | --- | --- |
-| Locus 托管（默认） | `APP_LLM_SOURCE=server` + checkout URL / session token / request id | 保持移除 5 个 `APP_LLM_*` | 已登录时注入 server checkout |
-| BYOK | 注入 5 个 `APP_LLM_*`（provider 固定 `openai_compatible`），**不注入** `APP_LLM_SOURCE=server` | 不再移除这 5 键，改为只清理 server checkout 键 | 已登录时仍注入 server checkout；未登录 + `draft` → 前置拒绝并返回 `AI_DRAFT_REQUIRES_LOGIN` |
-
-配额：BYOK 不调 `/api/desktop/llm/checkouts` → 天然不扣 AI Credit、不校验 entitlement。UI 必须明示这一点，避免用户以为额度仍被消耗。
-
-### 命中的 target 与白名单
-
-所有 `retry_insights` target 均按新来源走；`worker/worker_core/requests.py:299` 的 target 白名单、`contracts` 的 `forbiddenContent` 与 `command.rs` 防 key 进 argv / 进度事件 / stdout 的边界一律保留。
-
-## 契约改动
-
-- `contracts/desktop-worker-contract.json` 的 `aiGeneration`：`serverManagedLlmCheckout: true` 改为双模式描述（新增 `llmSources: ["managed", "byok"]` 与 `byokProviderEnv` 键名列表，`serverManagedLlmCheckout` 保留为托管模式下的事实）。该段 `additionalProperties: false`，**新增键必须写进 schema**，否则校验失败。
-- 同步四处断言：`worker/tests/test_contract.py`、`app/src/desktopWorkerContract.test.ts`、`app/src/desktopWorkerProtocol.test.ts`、`app/src-tauri/src/lib.rs` / `result_protocol.rs` 的契约断言。
-- **不改** `contracts/task-artifact-transaction-v1.json` 的落盘白名单：本次不新增任务产物，`llm_providers.json` 属于 app-local 设置，不进任务目录。
-- 探针请求是新 CLI 参数，不是新的 `retry_insights` 字段，因此不扩 `aiGeneration.request`；但要在契约里声明该 CLI 参数的存在与 stdin 结构，避免三端各自猜测。
-
-### IPC 参数命名边界（真实端到端才暴露的坑）
-
-Tauri 会把**顶层命令参数**重命名为 camelCase：Rust 的 `api_key: Option<String>` 必须由前端传 `apiKey`；传 `api_key` 不会报错，而是静默变成 `None`，命令照常进入业务分支再返回 `LLM_PROVIDER_API_KEY_REQUIRED` / `LLM_PROBE_API_KEY_REQUIRED`。而 `provider` / `config` 嵌套对象由 serde 直接反序列化，保持 snake_case（`base_url`、`timeout_seconds`）。所以一次调用里会同时出现两种命名风格，这是 Tauri 的边界行为，不是笔误。改这些参数名必须跑 `app/src/settingsClient.test.ts` 的形状断言，并对真实 app 调一次命令——mock runner 永远发现不了这类错误。
-
-## 安全边界（不可让步）
-
-1. key 不进 `llm_providers.json`、`.env`、日志、诊断 ZIP、argv、进度事件、错误详情与前端状态；含 key 的 Rust 结构体 `Debug` 返回 `REDACTED`（照 `app/src-tauri/src/local_media.rs:32` 先例）。
-2. 注入 worker 优先用 stdin（探针）；实际生成用 env，但 `env_remove` 必须按来源分支，且 Rust 单测逐键断言。
-3. `diagnostics.rs` 的 `sanitize_diagnostic_text` 已含 `APP_LLM_API_KEY=` marker，补一条回归测试证明导出内容无 key。
-4. 错误信息只回固定错误码；供应商返回的原始 body 不进 UI、不进日志。
-5. 测试连接真实计费（极少 token），UI 明示；探针超时设短上限（建议 15 秒）并可取消。
-
-## 依赖与平台前提
-
-- `keyring` 4.2.0：本机 `rustc 1.96.0` 满足其 MSRV 1.88；默认 feature `v1` 已含 Windows Credential Manager 与 macOS Keychain 后端。Linux 默认后端依赖 D-Bus Secret Service，CI 上不保证存在 → 用 target-specific dependency + `SecretStore` trait 隔离，测试全程用 mock。
-- **实施第 0 步必须先验证**该依赖能在项目里编译通过并确认 API 形态；若失败，回退到 `keyring` 3.6.3（MSRV 1.75，显式 `windows-native` / `apple-native` feature），再不行则按平台直调 DPAPI / Keychain。
-- 不新增前端依赖、不新增 Python 依赖、不改 server 依赖。
-
-## 不做
-
-server 端 Admin 改造与生产部署、anysearch 自定义凭证、模型列表自动发现、旧配置迁移、自动回退策略、v0.6.1 发版动作。
+桌面界面目前仍按 `canGenerateAiWithAccount` 判断能否手动生成。工作间生成、重试标题和整理文字稿都会使用账号状态；未登录、权益失效、托管模型未配置或额度耗尽时，即使已选择 BYOK，操作也可能先打开账号面板。产品规格中「使用自己的 API 无需登录」在这些界面入口仍有实现缺口。[工作流程控制器](../../app/src/features/workflow/useTaskProcessingController.ts) · [文字稿整理控制器](../../app/src/features/transcript/useTranscriptPolishController.ts) · [账号判定](../../app/src/accountState.ts)

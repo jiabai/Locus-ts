@@ -1,14 +1,14 @@
 # Active Exec Plans
 
-- `2026-11-13-worker-typescript-rewrite-gaps.md` — 重写待验证事项：macOS Apple Silicon 原生依赖打包与 golden、ASR 适配接口、独立 yt-dlp、工作间运行器，以及英文参考、协议、本版存储和发行验证。`onnxruntime-node@1.29.0` 的 Node 侧推理、CTC 解码、ASR 前端、FSMN VAD 状态机、VAD 在线前端、事件流和分段时间戳均已与 Python 基线比对通过；端到端 `Transcriber` 原型已跑通分段、切片与产物组装，文本存在前端浮点级差异（FFT 算法所致），已按 CER 门槛用 Paraformer 独立参考在 8 条真实窗口实测通过（增量 `−0.159pp`，门槛 `0.5pp`；人工校对真值用例两侧同为 `1.92%`）；Windows x64 已验证随包 Deno `2.9.1` 可加载原生插件、8 条端到端文本与 Node 完全一致，`deno compile` 单文件被排除；整条链路已固化为 `scripts/asr-verification/` 可执行门禁（fixture、模型哈希、生产基线与逐平台 golden，三层判定，Node 与 Deno 结果逐字相同）；现有 ONNX 缓存直接复用。
+- [Worker 重写待验证事项](2026-11-13-worker-typescript-rewrite-gaps.md) 记录平台基准、计费与取消、数据恢复和发行验收的证据与缺口。
 
-- `2026-11-13-worker-typescript-rewrite-plan.md` — worker Python→TypeScript 重写计划，生产包 `worker-ts/` 已落地 ASR 接口与唯一适配器（公共 `Transcriber`/`Transcript`、稳定错误码、只读缓存校验、模型准备与 `createTranscriber` 入口，由 `scripts/asr-verification/` 直接跑生产代码做等价判定）、原子写与产物事务、媒体准备、任务存储、线协议入口、AI 调用层，以及 `--retry-insights-stdin` 的六个 target（`summary` / `insights` / `title` / `transcript` / `dissection` / `draft`）与草稿所需的检索工作间（官方 MCP SDK、`SKILL.md` 渐进式披露、计划状态、单次 checkout）；「本地文件 → 文字稿 → 清单」与六条重新生成路径均已真实 CLI 端到端跑通，产物、`note_title`、整理稿元数据、解剖报告与成稿可被 Python 严格读回。网页任务已落地：URL 规范化与保存契约经 Python golden 逐字节对齐（66 例），`--save-web-page-stdin`（`schema_version=4` 清单）与重算的网页来源分支（`WEB_PAGE_RETRY_TARGET_INVALID`、`APP_AI_SOURCE_KIND=article`）由双向 CLI 冒烟覆盖（TS 保存 → Python 严格读回；Python 保存 → TS 重算摘要 → Python 再读回）。存储校验探针（数据位置迁移的基线采集/核验入口）也已落地并与 Python 探针双向冒烟逐字节一致；BYOK 探针（`--probe-llm-stdin`）也已迁移并有双向 CLI 冒烟。来源识别（`--resolve-source-stdin`，四平台直连 + 三平台短链展开）也已落地并与 Python 逐字段冒烟一致。剩余：macOS Apple Silicon 实启动与 golden/CI、打包体积与许可随附、运行边界的完整验收。ASR 使用 `onnxruntime-node@1.29.0` 直接加载生产模型文件，沿用现有 ONNX 缓存与 `iic/SenseVoiceSmall-onnx` 标识；全新安装默认 ONNX，显式指定其他模型时返回错误。发行包只带随包 Deno 与 `resources/worker-ts/`，不含自有 Python 运行时。验收全程自动化；官方独立 yt-dlp 程序内置 Python 获准作为唯一第三方例外。
+- [TypeScript worker 重写计划](2026-11-13-worker-typescript-rewrite-plan.md) 记录桌面宿主接入、ONNX 单模型、网页与工作间任务、Windows 安装包解包转写和随包下载器验证。Windows 全新系统安装、macOS Apple Silicon 实际运行及发行体积和许可仍待验收。
 
 - `2026-11-11-collection-membership-feedback-plan.md` — 合集成员状态反馈：**代码、门禁、提交与原生验收完成**。用户确认合集保持引用语义，笔记总列表始终全量；添加清单保留已加入笔记并标注状态，加入/移除后显示「笔记仍在笔记列表」的说明与撤销。规格、`DESIGN.md`、组件、三语文案、样式与测试已更新；前端 137 文件 / 1591 通过 / 1 跳过，lint 与 build 通过，文档 0/0；提交 `b8b1311` 已推送 `origin/main`。2026-11-11 Windows 原生窗口真实指针与键盘验收在 `en-US` / `zh-CN` / `zh-TW` 三语各 17 项全过（累计 51 项，证据 `work/collection-membership-native-acceptance-*.json`，台账 `design-qa.md`），撤销后焦点落在 `Finish selecting notes` / `完成笔记选择` / `完成筆記選擇` 按钮。残余：macOS WKWebView 焦点链需 macOS 主机。前端门禁需在 PowerShell 里先清 `NODE_OPTIONS`。该功能随 v0.6.0 于 2026-11-11 发布。
 
 - `2026-11-10-data-storage-migration-speedup-plan.md` — 数据存储迁移提速（**第一批代码完成**）：并行复制/验证、砍写入后重哈希、源重验 identity+length 廉价判定、persist 250ms 节流；用户干净环境 data_storage 全模块 **88 passed / 0 failed**（agent 宿主内删除拦截致波动假失败，教训已记）。残余：全量 `cargo test --lib` 复跑与真实迁移计时对比。第二批与第三批单独立项。
 
-- `2026-11-09-project-rename-locus-plan.md` — 已完成（提交 `5d312de` / `0a8d377` / `83d50ea`）：改名为 Locus 并彻底去品牌化，包名、环境变量、应用标识符、磁盘契约与日志改成中性名（`worker_core` / `APP_*` / `pro.8xf.app` / `task.json`），品牌收敛到四处常量并用 `{{product}}` 渲染文案；不写迁移代码。残余：旧数据目录不迁移、生产域名与路径仍是旧名、macOS 侧改动等待托管 CI 首次验证。
+- [Locus 更名计划](2026-11-09-project-rename-locus-plan.md) 记录包名、应用标识、任务清单文件名和环境变量的更名。域名、服务单元与部署目录的迁移结果见[任务台账](../../../TASKS.md)。
 
 
 

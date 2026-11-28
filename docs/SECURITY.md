@@ -1,5 +1,7 @@
 # Security and Compliance
 
+The desktop build runs the TypeScript worker with bundled Deno. Rust supervises worker processes and validates task and filesystem access. The dated sections also record the design of the Python reference implementation and earlier contract versions. Use [the current worker contract](../contracts/desktop-worker-contract.json) and [worker specification](product-specs/2026-11-13-worker-typescript-rewrite.md) for supported operations and models.
+
 ## Webpage extraction isolation
 
 - Remote pages run in an independent native helper with the system WebView: direct WebView2 COM
@@ -16,7 +18,7 @@
   `_22` resource event submits observable HTTP requests to the parent's public-address DNS check;
   denial, timeout or cancellation supplies an explicit blocking response. The native network
   retains Cookie/CORS behavior. DNS admission does not pin WebView2's actual connection address.
-- The macOS helper has its own `com.frameq.webview-host` identifier and App Sandbox entitlement,
+- The macOS helper has its own `pro.8xf.webview-host` identifier and App Sandbox entitlement,
   with only `network.client`; no inherited app sandbox, file/device/location grants, app groups or
   shared credentials. Its data store receives a task-specific HTTP CONNECT proxy before loading,
   with failover disabled. Delegates cancel unsafe navigation, uploads, new windows, downloads,
@@ -86,7 +88,7 @@
   excludes active HTML, embedded remote images and unsafe links. Reading and reference highlights
   use local formal artifacts; Markdown cannot invoke native commands or fetch embedded content.
 - Rust preallocates the task ID and records the expected title, canonical URL and article hashes.
-  Python `--save-web-page-stdin` validates version 2 fields and atomically publishes the article
+  The TypeScript worker's `--save-web-page-stdin` validates version 2 fields and atomically publishes the article
   files and schema 4 manifest. Recovery after publication but before stdout validates that exact
   formal task; unknown IDs, changed hashes or corrupted receipts fail with retained evidence.
   The operation's JSON encoding limit is 40 MiB, with raw text/Markdown limited to 2/4 MiB.
@@ -173,7 +175,7 @@ success. Paid supplier acceptance remains skipped at the user's request.
   subtrees. Recovery/unavailable/restart states revoke previous roots. A revoked root requires
   controlled restart before renewed playback access; neither whole drives nor the fixed credential
   directory are authorized. The frontend pauses playback while data actions are frozen.
-- Window close and application/update restart use native guarded commands. The process plugin is
+- Window close and application restart use native guarded commands. The process plugin is
   not registered and has no restart capability. `restart_application` and storage-specific restart
   atomically pause new permits and release the configuration process lock before `request_restart`.
   Precommit closure waits for safe cancellation; postcommit
@@ -211,8 +213,9 @@ success. Paid supplier acceptance remains skipped at the user's request.
 
 ## 2026-10-31 Note-title disclosure and integrity
 
-- Explicit new-note submission discloses automatic cloud title generation after local transcription
-  and one additional AI Credit per attempt. The request captures its output language. Existing notes,
+- Saving a new media transcript triggers one automatic title attempt in the language captured at submission.
+  The processing workspace displays the title step. The Home media composer omits the cloud and cost notice.
+  Managed title generation uses one AI Credit per checkout. A BYOK request uses the selected provider's key. Existing notes,
   startup, history refresh, and cached URL reuse do not silently trigger paid title generation.
 - Only a deterministic transcript-derived sample of at most 12,000 Unicode characters plus title
   instructions goes directly to the configured supplier. Media, source URLs, paths, account details,
@@ -325,15 +328,13 @@ success. Paid supplier acceptance remains skipped at the user's request.
   missing/unknown fields, wrong types, invalid enums, non-finite numbers, and incoherent semantic
   relationships fail closed.
 - A decoding failure throws only a stable domain-owned `IpcProtocolError` code. The rejected value,
-  raw exception, getter result, account/payment data, URL, path, transcript, artifact content, or
-  updater metadata must not appear in its message, cause, enumerable fields, technical details, or
+  raw exception, getter result, account data, URL, path, transcript, or artifact content
+  must not appear in its message, cause, enumerable fields, technical details, or
   logs.
-- Account, History, settings, transcript detail, and Locus-owned update command DTOs are in scope.
-  Existing worker terminal-result and local-media parsers remain authoritative for their families;
-  the behavior-bearing updater plugin handle remains behind its typed plugin adapter.
+- Account, History, settings and transcript detail command results are in scope.
+  Worker terminal-result and local-media parsers validate their respective result types.
 - TypeScript decoding is an integrity and compatibility boundary, not an authorization boundary.
-  Account session ownership, supported-task admission, path containment, filesystem mutation, and
-  updater signature verification remain enforced by their existing Rust/plugin owners.
+  Rust enforces account session ownership, supported-task admission, path containment and filesystem mutation checks.
 - The approved design is
   `docs/design-docs/2026-07-24-tauri-ipc-runtime-decoding-boundary.md`; implementation evidence is
   archived in `docs/exec-plans/completed/2026-07-24-tauri-ipc-runtime-decoding-plan.md`.
@@ -403,7 +404,7 @@ success. Paid supplier acceptance remains skipped at the user's request.
 - `Prisma.TransactionClient` is confined to `server/src/prismaStore/` private implementation
   modules. Routes, services, the public Store contract, and application callers cannot receive a
   client or a generic transaction callback.
-- Authentication, ticket/session exchange, payment settlement, activation redemption, AI Credit
+- Authentication, ticket/session exchange, activation redemption, AI Credit
   checkout, and administrator entitlement adjustment keep every required read, conditional write,
   idempotency/audit record, and final read inside one semantic transaction owner.
 - `prismaStore/rateLimits.ts` owns conditional authentication rate-limit reservations and collects
@@ -436,8 +437,8 @@ success. Paid supplier acceptance remains skipped at the user's request.
   traversal, duplicates, unknown schema/state/fields, unsupported destinations, and missing required
   rollback material. An invalid journal fails closed and must not touch a path outside its supported
   task root.
-- The worker (Python) writes the task journal and the desktop (Rust) recovers it, so both languages
-  must accept exactly the same closed destination set. `contracts/task-artifact-transaction-v1.json`
+- The TypeScript worker writes the task journal and Rust recovers it. Both implementations and
+  the Python reference must accept the same closed destination set. `contracts/task-artifact-transaction-v1.json`
   is the single source for that set, and each language asserts set equality against it in its own
   test suite. A destination known to only one side makes the other side reject the whole journal:
   that still fails closed, but it also makes the desktop drop a task the worker wrote legitimately,
@@ -482,10 +483,10 @@ success. Paid supplier acceptance remains skipped at the user's request.
 - Desktop LLM checkout remains private to its authenticated route owner and preserves the existing
   bearer-token hashing, entitlement/quota checks, server-managed secret handling, and fixed failure
   mapping. The route split does not widen supplier credentials or add a diagnostic path.
-- Private route modules do not import Prisma or coordinate multi-write persistence. Payment
-  settlement, activation redemption, and administrator entitlement adjustment remain atomic
+- Private route modules do not import Prisma or coordinate multi-write persistence.
+  Activation redemption and administrator entitlement adjustment remain atomic
   `Store`/`PrismaStore` operations behind application services.
-- Server boundary tests lock all 20 method/path pairs, exact raw webhook forwarding, cookie/CSRF
+- Server boundary tests check the registered method/path pairs, cookie/CSRF
   ownership, route-to-capability ownership, absence of feature-to-feature/Prisma/plugin imports,
   and root-only service/parser construction.
 
@@ -755,9 +756,7 @@ success. Paid supplier acceptance remains skipped at the user's request.
 
 ## 2026-07-11 Unsupported Legacy Task Isolation Boundary
 
-- Only a schema v3 manifest with the current source-privacy marker, a present and
-  allowlisted canonical SourceIdentity matching `source_url`, and no quarantine flag may
-  enter history, cache reuse, transcript load/save, detail, or AI retry.
+- Supported media manifests use schema v3, and webpage manifests use schema v4. Admission checks the current source-privacy marker, quarantine status and source-specific fields. A URL media task requires an allowlisted canonical identity matching `source_url`. A local-file or webpage task must satisfy its own source contract.
 - Schema v1/v2, missing-marker, quarantined, malformed, invalid-identity, symlink,
   junction, and reparse-point tasks are unsupported legacy data. Product code fails closed
   before artifact reads and must not return their task id, directory name, source URL,
@@ -805,12 +804,11 @@ success. Paid supplier acceptance remains skipped at the user's request.
 
 ## 2026-07-10 Entitlement Transaction Integrity Boundary
 
-- A payment webhook, activation-code redemption, and administrator entitlement adjustment are security-sensitive state transitions. Their related data changes must commit or roll back together; partial-write compensation is not an acceptable consistency mechanism.
+- Activation-code redemption and administrator entitlement adjustments commit their related data changes in a single transaction.
 - Store-level semantic operations must validate current state and make all related writes in one transaction. Prisma transaction callbacks must remain inside PrismaStore; routes and services must not compose a persistence transaction from generic read/write calls.
-- Webhook replays are safe only when provider event, order binding, and transaction identity agree. Conflicts must return a structured public error without overwriting the recorded transaction; unique-event handling must inspect Prisma known error codes, never fragile exception text.
 - Administrator compensation audit records are required evidence, not best-effort telemetry. A failure to write the append-only audit record rolls back the entitlement mutation. Logs may identify record IDs and users but must not include payment payloads, activation-code plaintext, session tokens, or free-form support notes.
 - All administrator quota grants are additive, require an audit reason, preserve `llmQuotaUsed`, and use the same entitlement-adjustment transaction. Direct remaining-quota edits, reductions, and resets are not supported without a separately approved audited operation.
-- Historical automatic recovery is limited to a verified, deterministic payment replay. Ambiguous redeemed-code and missing-audit states require an administrator `manual_repair` adjustment so the repair itself is append-only and auditable.
+- Ambiguous redeemed-code and missing-audit states require an administrator `manual_repair` adjustment so the repair itself is append-only and auditable.
 - WeChat Pay was never enabled and was removed on 2026-11-08. No payment provider code, route, credential, or database table remains; the local billing tests that exercised internal state transitions were removed with the channel.
 
 ## 2026-07-10 Source URL Secret Boundary
@@ -1049,32 +1047,27 @@ success. Paid supplier acceptance remains skipped at the user's request.
 - The packaged worker must be generated from canonical source and compared recursively by file set
   and bytes; the private package must never be maintained through hand-edited resource copies.
 
-## 2026-06-23 Desktop Update Boundary
+## Desktop installer distribution
 
-- Desktop updates must use Tauri updater signature verification before installation.
-- The updater public key may be bundled in `tauri.conf.json`; the private signing key and signing password must never be committed, bundled, or stored on Locus server runtime hosts unless that host is the intended signing environment.
-- The public update endpoint returns only release metadata and artifact URLs; it must not require desktop authentication and must not return user data, account data, LLM keys, or ASR model credentials.
-- `updates.json` may store `lastCheckedAt`, `postponedUntil`, and `skippedVersion` only. It must not store downloaded installers, signatures, private keys, session tokens, video URLs, transcripts, or model cache paths beyond generic update preferences.
-- Updating the app preserves the active data root and fixed configuration root. Installation waits for worker/model/component operations and migration; restart uses `restart_application` and cannot bypass native storage protection through a process-plugin permission.
-- Waiving mainland China live updater testing does not relax the signature-verification requirement. It only means the GitHub Releases network path is not a v1 release blocker; unsigned or malformed updater artifacts must still be rejected by configuration and release checks.
+The release workflow distributes a Windows x64 NSIS installer and a macOS Apple Silicon DMG for manual installation. Application data and credentials live outside the installation directory. See the [release workflow](../.github/workflows/desktop-release.yml).
 
 ## 2026-06-23 LLM Secret Boundary
 
 - Desktop clients must not read repository-root `.env` files for LLM configuration.
 - Local dotenv files must not be treated as a supported place for `APP_LLM_PROVIDER`, `APP_LLM_BASE_URL`, `APP_LLM_API_KEY`, `APP_LLM_MODEL`, or `APP_LLM_TIMEOUT_SECONDS`.
-- Tauri worker subprocesses remove legacy local LLM environment variables before launch.
+- Rust removes inherited LLM credentials for managed generation and injects the selected provider configuration for BYOK. The BYOK connection probe receives its credentials over stdin. [Model credential handling](../app/src-tauri/src/worker_runtime/command.rs)
 - Server-managed checkout environment variables remain allowed only for the insight-generation invocation.
 - Fixed-root `.env` retains non-LLM settings and legacy output compatibility. Ordinary saves write only the supported ASR selection and preserve existing output keys; managed data authority comes from the separate atomic storage-control record.
 
 ## 2026-06-23 ASR Model Cache Cleanup Boundary
 
-- Automatic ASR cache cleanup may only touch Locus's known SenseVoice Small and VAD model cache directories plus stale `._____temp` directories without `model.pt`.
+- Model preparation manages `models/onnx` and its sibling staging and backup directories. On startup of model preparation, the worker removes abandoned `.onnx-staging-*` directories and attempts to restore an `.onnx-backup-*` if the ready directory is missing. Downloaded assets must pass the manifest hash checks before publication.
 - Unknown model directories or user-created files under the active data root's `models/` must be preserved.
 - Cleanup failures must not delete broader app-local data, block transcription, or hide the original ASR model availability state.
 
 ## Account and Billing Service
 
-- The account service stores only email accounts, OTP metadata, session token hashes, activation-code hashes/prefixes, entitlements, admin sessions, LLM config metadata, and quota events.
+- The account database holds users, OTP challenges and rate limits, desktop login tickets, desktop/web/admin sessions, activation records, entitlements and adjustment audits, quota events, and managed LLM and AnySearch configuration. See the [Prisma schema](../server/prisma/schema.prisma).
 - Desktop session tokens are opaque random values. The server stores SHA-256 hashes only; the desktop client stores the raw token in app-local data under `auth/session.json`.
 - Email OTP codes expire after 10 minutes, allow at most 5 attempts, are purpose-scoped, and must be
   rate-limited atomically by normalized email and trusted client IP.
@@ -1105,18 +1098,15 @@ Locus 涉及公开视频 URL、下载文件、本地音频、ASR 文字稿、可
 - `outputs/tasks/<task_id>/` 存放用户最终产物和 `task.json`，默认不提交仓库。
 - 用户通过设置中的数据存储位置迁移主要本机资料；Legacy 模式兼容已有 `APP_OUTPUT_DIR`，Managed 模式采用受控数据根。空目标迁移保留原件，清理需要明确确认；已有目录合并采用已经确认的目标同名文件优先规则，移动文件并删除重复源文件。
 - 当前数据根的 `cache/tasks/<task_id>/` 存放下载缓存、中间文件和调试产物，默认不提交仓库；它不得作为历史或正式产物真相源。
-- 只有满足当前 schema v3、source-privacy marker 和 canonical SourceIdentity 契约的
-  `task.json` 才是任务库索引和 artifact 真相源；旧版记录与目录仅物理留存，
-  不作为当前任务读取或信任。数据位置迁移按应用归属保留其原件，不改变信任等级。
+- 媒体任务使用 schema v3 清单，网页任务使用 schema v4 清单。任务库读取前校验来源类型、隐私标记与对应的清单字段。数据位置迁移保留应用拥有的旧文件，读取权限仍取决于清单校验。
 - 当前数据根的 `models/` 和 `runtime/` 存放模型与运行组件，默认不提交仓库。
-- `updates.json` 只存放更新检查偏好，默认不提交仓库；不得包含用户内容、账号 session、release signing private key 或下载包二进制。
 - 对外分发安装包不内置 ASR 模型权重；核心本地 ASR 模型只在用户提交已验证任务且所选模型缺失时下载。模型、运行组件、缓存、输出与合集写入当前数据根，`.env`、凭据、偏好和应用日志留在固定配置根；这些可写资料不进入安装目录。
 - 取消任务会终止当前 worker 进程树；已写入的 `outputs/`、`cache/` 和 `models/` 文件默认保留，不做自动清理。
 
 ## Secrets
 
-- LLM API Key、代理地址和云端配置不得硬编码到桌面端或 worker；管理员在 server Admin Web 中配置，server 负责加密保存。
-- LLM 配置不得从 app-local data `.env` 或项目根 `.env` 读取；真实 `.env` 被 `.gitignore` 忽略，仓库只保留不含 LLM key 的 `.env.example` 和安装包 `.env.template` 占位模板。
+- 托管 LLM 密钥由管理员配置，服务端加密保存。用户自带的 API Key 通过系统凭据库保存，本机 `llm_providers.json` 仅保存供应商元数据与选择状态。测试连接通过 stdin 向专用 worker 传递凭据，只返回连接状态、错误码与耗时。
+- 桌面端与 worker 均不得从 app-local data 或项目根目录的 `.env` 读取 LLM 配置。真实 `.env` 被 `.gitignore` 忽略。
 - 旧本地 LLM 键名 `APP_LLM_PROVIDER`、`APP_LLM_BASE_URL`、`APP_LLM_API_KEY`、`APP_LLM_MODEL` 和 `APP_LLM_TIMEOUT_SECONDS` 必须被 dotenv 加载链路忽略。
 - 旧输出兼容键 `APP_OUTPUT_DIR` 不得包含网络路径凭据或敏感 token；普通配置保存不能覆盖该键或改变已管理数据位置。
 - 日志不得输出完整密钥、cookies 或敏感请求头。
@@ -1128,8 +1118,7 @@ Locus 涉及公开视频 URL、下载文件、本地音频、ASR 文字稿、可
 - 桌面 worker 从 ModelScope 官方仓库按固定哈希获取 SenseVoiceSmall-ONNX、ONNX VAD 与 BPE 词表。资源地址由随包的模型清单确定。
 - 模型下载事件、日志和技术详情只允许保留源名称、主机名、公开模型 ID、尝试次数及超时/失败分类；不得保留带 token 的完整 URL、凭据、Cookie、请求头或完整原始下载器输出。
 - 本地 `.env` 中的 `APP_ASR_MODEL` 仅接受 `iic/SenseVoiceSmall-onnx`。显式配置其他标识时返回 `ASR_MODEL_UNSUPPORTED`。
-- 要点总结、启发灵感与文字稿解剖分别通过 agent_runtime 使用管理员配置的云端 LLM；每次实际供应商请求先独立 checkout，SDK、provider 与运行器的隐式重试关闭。worker 按来源读取正式媒体文字稿或网页正文，将允许的正文与本次工具反馈发送到 checkout 返回的地址，确认面板必须明确提示这一点。偏好快照只允许随启发灵感目标发送。三个目标只开放产物交付工具。
-- 桌面更新检查会访问 GitHub Releases 上的公开 `latest.json` updater manifest；该请求不上传本地文件、历史、模型缓存或账号 session。
+- 要点总结、启发灵感与文字稿解剖由 TypeScript worker 执行。托管模式下，这三个目标每次调用模型前向账号服务结算；自带 API Key 时直接请求所选供应商。确认面板须说明会发送的文字稿、网页正文或工具反馈。三个目标中，只有启发灵感接收偏好快照，三者均只开放各自的产物交付工具。
 - UI 设置面板管理本机 ASR，并通过独立确认的迁移流程管理数据位置；云端 LLM 是否就绪由账号状态展示，文字稿主流程不依赖 LLM。
 - worker 对外部服务错误必须返回结构化错误码，不得吞掉失败。
 

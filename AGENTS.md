@@ -6,7 +6,7 @@
 
 ## 项目概述
 
-Locus 是本地优先的桌面应用：粘贴公开或已授权的视频链接，本地完成下载、音频提取、SenseVoice Small 语音识别，导出文字稿，并在用户确认且额度充足时进入工作间，用其中的四件工具（要点总结、文字稿解剖、启发灵感、生成文字稿）调用云端 LLM。
+Locus 将公开或已授权的视频链接、本地音视频和网页保存为本地笔记。视频任务可复用平台字幕或在本机转写，网页任务提取正文。新建媒体笔记会使用文字稿节选生成标题。工作间的要点总结、文字稿解剖、启发灵感和生成文字稿在用户确认后调用所选供应商。托管调用使用账号额度，自带密钥调用使用用户的供应商配置。
 
 - 桌面端：Tauri + React + TypeScript（`app/`）
 - 发行版 worker 使用 Deno 和 TypeScript（`worker-ts/`）。桌面契约 v13 的新任务与模型准备仅接受 ONNX。Python v12（`worker/`）用于生成跨语言测试基准。
@@ -18,7 +18,7 @@ Locus 是本地优先的桌面应用：粘贴公开或已授权的视频链接�
 | --- | --- | --- |
 | `app/` | Tauri + React + TypeScript 桌面客户端 | 是 |
 | `worker/` | Python 基线：下载、媒体校验、音频提取、ASR 与工作间工具的参考实现，用于生成跨语言 golden 与开发期测试；发行包不携带 | 是 |
-| `worker-ts/` | TypeScript worker（重写目标）。已落地 `src/asr/`（`Transcriber` 接口与 SenseVoice ONNX 适配器、模型准备）、`src/artifacts/`（原子写与产物事务）、`src/media/`（探测与归一化）、`src/tasks/`（任务目录与 `task.json`）、`src/protocol/` + `src/cli.ts`（线协议入口）、`src/pipeline/`（本地任务与重新生成管线）、`src/ai/`（AI 调用的凭证/请求/工具循环 + 提示词、分块、偏好词表、要点总结、启发灵感、笔记标题、文字稿整理、解剖报告与成稿 agent）、`src/ai/workspace/`（官方 MCP SDK 的 streamable-http 客户端、随包 `SKILL.md` 技能、计划工具与 system 消息注入）、`src/tasks/note-title-{metadata,store}.ts`（标题元数据与清单状态机）、`src/tasks/existing-artifacts.ts`（已有摘要/快照/洞察读回）、`src/pipeline/{transcript-polish-step,draft-step}.ts`（整理稿与成稿的独立步骤）、`src/web/web-page-contract.ts` + `src/pipeline/web-page-save.ts`（网页 URL 规范化与保存契约，`--save-web-page-stdin` 落 `schema_version=4` 网页任务，golden 与 Python 逐字节一致）、`src/storage-validation.ts`（存储校验探针：v2，仅报告已校验的 ONNX 模型，供数据位置移动核对）；`--retry-insights-stdin` 的六个 target 全部可用，网页任务按 `article` 来源生成并拒绝 title/transcript；`src/ai/llm-probe.ts`（BYOK 探针 `--probe-llm-stdin`，裸 `{ok, error_code, latency_ms}` 结果行，分类与 Python 探针一致）、`src/sources/`（四平台来源身份识别 `--resolve-source-stdin`，直连 + 三平台短链展开与 Python 逐字段一致）、`src/protocol/process-request.ts`（URL 任务 `--request-stdin` 的请求解析层，35 个基准用例覆盖 URL 请求，v13 在输入阶段拒绝不支持的模型）、`src/media/{ytdlp,subtitles,download-output,download}.ts`（URL 下载器确定性内核：命令参数与 YouTube 失败分类、SRT/VTT 字幕解析、产物定位、下载编排；三组跨语言 golden 逐项一致，HTML5 实体解码用 `entities@6.0.0`）、`src/tasks/` 的 `UrlTaskSource` / `createUrlTaskContext`（URL 任务 id、`source_url` / `source_identity` / `platform` 清单字段与严格读回，5 组完整清单文本与 20 个读回用例和 Python 逐字节/逐项一致；URL 清单不写 `source_kind`）、`src/media/url-media.ts` + `src/pipeline/url-media.ts`（`--request-stdin` 全链已接通并注册：来源解析 → 建任务 → 下载/媒体准备 → 字幕或 ASR → 清单；10 个媒体准备场景与 Python 逐项一致；下载器由安装脚本按固定版本与 SHA-256 随包，宿主注入 `APP_YTDLP_PATH`；三平台 fallback 全部接通（`src/sources/douyin/`：分享页解析、候选探测与排序、续传重试；`src/sources/xiaohongshu/`：笔记 ID 与短链、`__INITIAL_STATE__` 解析、候选流打分、字幕轨选择与下载；`src/sources/bilibili/`：BV/av 与短链、view/playurl、DASH 选择、分片下载与 ffmpeg 合并；共用 `src/download-reliability.ts`；3 份 golden + 4 组本机 HTTP 冒烟验证），URL 管线的 `probeXiaohongshuSubtitle` 默认接真实实现；三平台真实公网冒烟已完成：B 站与带分享令牌的小红书两侧产物逐字节相同，抖音两侧同为间歇可用，不带 `xsec_token` 的小红书链接两侧同为 `XHS_NOTE_NOT_FOUND`；发行包运行时由 `scripts/build-worker-ts.mjs` 组装成 `resources/worker-ts/`（随包 Deno 与外置 `node_modules`），安装脚本在依赖缺失时直接失败；发行包只带这一套 worker，Rust 的 `runtime::worker_launch` 固定用随包 Deno 启动任务四模式、网页保存、模型下载、存储校验与 BYOK 探针，native session 的运行时身份也记录 Deno；macOS 实启动未验证） | 是 |
+| `worker-ts/` | 发行版 worker。`src/cli.ts` 和 `src/protocol/` 处理命令与协议，`src/pipeline/` 编排任务，`src/sources/` 和 `src/media/` 处理链接与媒体，`src/asr/` 管理 ONNX 模型与识别，`src/web/` 校验网页正文，`src/tasks/` 和 `src/artifacts/` 保存清单与产物，`src/ai/` 实现工作间工具、标题、文字稿整理和模型连接测试。存储迁移通过 `src/storage-validation-main.ts` 校验数据。见 [worker 开发说明](worker-ts/README.md)。 | 是 |
 | `worker/worker_core/summary_agent.py`、`dissection_agent.py`、`topic_agent.py`、`draft_agent.py` | 工作间四件工具的 Python 参考实现，提示词与产物格式以它们为 golden；发行包运行的是 `worker-ts/src/ai/` 的对应实现 | 是 |
 | `server/` | Fastify 账号/额度/LLM 结账服务 | 是 |
 | `site/` | Astro 营销站。版本号唯一来源是 `site/src/consts.ts` 的 `LATEST_VERSION`，构建用 `npm --prefix site run build` | 否 |
@@ -37,7 +37,7 @@ Locus 是本地优先的桌面应用：粘贴公开或已授权的视频链接�
 
 ## 常用命令
 
-- 安装依赖：`uv sync --dev`、`(cd app && npm install)`、`(cd server && npm install)`
+- 安装依赖：`npm ci --prefix app`、`npm ci --prefix worker-ts`、`npm ci --prefix server`。Python 参考环境使用 `uv sync --dev`。
 - Worker 检查：`uv run ruff check worker`、`uv run pytest worker/tests`
 - 前端检查：`npm --prefix app test`、`npm --prefix app run lint`、`npm --prefix app run build`
 - 服务端检查：`npm --prefix server test`、`npm --prefix server run build`
@@ -49,14 +49,14 @@ Locus 是本地优先的桌面应用：粘贴公开或已授权的视频链接�
 - TypeScript worker：`npm --prefix worker-ts run typecheck`、`npm --prefix worker-ts test`（不需要模型）。
 - worker-ts 发行包运行时由 `node scripts/build-worker-ts.mjs <目标目录> <deno 可执行文件> <缓存目录> [windows-x64|macos-arm64]` 组装。`scripts/build-installer.mjs` 自动调用此入口。Windows 构建机需安装带 x64 可再发行运行库的 Visual Studio C++ Build Tools。构建时从 `VCToolsRedistDir` 或 Visual Studio 默认工具集复制 DLL，用随包 Deno 核验 ONNX 和 VC++ 模块的实际加载路径，并运行来源解析协议测试。
 
-`npm --prefix app test` 已内置 `--no-file-parallelism`，用例在 `worker/tests/`。`npm --prefix <dir> install` 在 npm 10 下会失败，`install` 子命令不读取 prefix 配置，`run` 与 `test` 子命令不受影响。完整门禁条件见 `docs/EXECUTION_GATES.md`。
+`npm --prefix app test` 使用 Vitest 串行运行 `app/src/` 与 `app/tests/` 中的测试文件。TypeScript worker 和 Python 参考实现的用例分别位于 `worker-ts/tests/` 和 `worker/tests/`。完整验证条件见 `docs/EXECUTION_GATES.md`。
 
 ## 核心信念
 
 1. **本地优先**：视频、音频、文字稿、模型缓存与本地历史默认留在用户本机。
-2. **处理阶段可见**：UI 必须始终显示清晰处理阶段（输入 → 视频提取 → 视频转译 → 话题点生成 → 完成/失败）。
+2. **处理阶段可见**：界面按来源显示进度。媒体任务显示下载或导入、字幕处理或语音识别及标题生成；网页任务显示提取与保存。工作间工具另行显示生成进度与结果。
 3. **安装包轻量**：安装包不得内置 ASR 权重、LLM key、云端 LLM 模型或用户私有配置；核心本地 ASR 模型仅在用户提交已验证任务且所选模型缺失时按需下载到 app-local data，启动时不得自动下载。模型版本、缓存、下载进度、取消、失败降级与离线行为必须在产品与 worker 中显式处理。
-4. **代码边界**：worker 运行期不得跨目录 import 本仓库的其他模块，尤其不得 import `server/` 的代码；工作间能力由 `worker/worker_core/` 内的 agent、提示词、分段器和报告模块维护。
+4. **代码边界**：worker 运行期不得跨目录 import 本仓库的其他模块，尤其不得 import `server/` 的代码。发行版工作间能力由 `worker-ts/src/ai/` 与 `worker-ts/src/pipeline/` 维护，Python 参考实现位于 `worker/worker_core/`。
 5. **安全边界**：只处理公开、自有或已授权视频，不绕过平台登录墙、访问控制、CAPTCHA、版权或隐私限制；account 服务不得接收视频/音频/文字稿/洞察/cookie/模型缓存/本地历史内容；真实 `.env`、SQLite、备份、日志、模型缓存、产物与密钥一律不进 git。
 
 ## 约束机制
@@ -76,7 +76,7 @@ Locus 是本地优先的桌面应用：粘贴公开或已授权的视频链接�
 
 Git 工作流：提交直接进入 `main`，无 feature-branch 工作流。桌面端发布走 `v*` tag → GitHub Releases，发布完成后有三件事必须做：
 
-- 用 `gh release edit vX.Y.Z --notes-file docs/releases/vX.Y.Z.md` 写入已审阅的发布说明，并回读比对正文。`desktop-release.yml` 不设置 release 正文，草稿上显示的只是 `tauri-action` 的占位文本。
+- 用 `gh release edit vX.Y.Z --notes-file docs/releases/vX.Y.Z.md` 写入已审阅的发布说明，并回读比对正文。`desktop-release.yml` 为 Windows 构建设置初始正文 `Locus desktop installer.`。
 - 在 `TASKS.md` 新增版本台账条目，记录发布时间、tag、发布链接、验收要点与残余风险。
 - 确认 `docs/releases/vX.Y.Z.md` 与 release notes、completed ExecPlan 的表述一致。
 

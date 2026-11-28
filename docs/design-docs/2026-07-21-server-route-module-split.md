@@ -3,6 +3,8 @@
 **Date:** 2026-07-21
 **Status:** Implemented and accepted on 2026-07-21
 
+The route inventory below records the July refactor. For the current registration list, see [server composition](../../server/src/server.ts). The payment routes and raw webhook parser were removed in November.
+
 ## Context
 
 `server/src/server.ts` is a 710-line Fastify composition root that also owns every HTTP adapter in

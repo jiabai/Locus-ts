@@ -4,7 +4,7 @@
 
 ## Purpose
 
-本文件定义 FrameQ 任务完成前必须满足的检查。验证应与风险成比例，并在最终交付中可见。
+本文件定义 Locus 任务完成前必须满足的检查。验证范围取决于变更影响，最终交付需列出验证结果。
 
 ## Hard Gates
 
@@ -17,7 +17,7 @@
   pytest；CI 使用独立 Python 环境安装 pytest。托管结果需在提交后核实。
 - touched active ExecPlan 的 Progress、Decision Log 和验证记录已更新。
 - 架构、安全、流程、运行时 contract 或导出行为变化已同步到 durable docs。
-- 涉及 worker 的改动必须至少运行 focused Python 测试或等价命令。
+- 修改 worker 至少运行覆盖受影响路径的测试。发行版 TypeScript worker 的检查命令为 `npm --prefix worker-ts run typecheck` 和 `npm --prefix worker-ts test`。修改 ASR 实现或模型资产时，按 [ASR 验证说明](../scripts/asr-verification/README.md) 运行模型验证。Python 参考实现使用 `uv run pytest worker/tests`，其中可指定受影响的测试文件。
 - 涉及 app/UI 的改动必须至少运行 lint、typecheck 或 build 中的一项。
 - 涉及 `server/**` 或生产部署资产的改动必须通过完整 server 测试、TypeScript build、迁移/
   preflight/restore smoke，并以 `.github/workflows/server-ci.yml` 的托管结果作为广泛发布证据；
@@ -52,10 +52,10 @@
   checksum/权限/异地留存、隔离 restore、`PRAGMA integrity_check` 和匹配 code/database/config
   回滚证据；`prisma db push` 和只有备份没有恢复演练都不能关闭发布门禁。
 - 桌面版本发布（stable tag 推送到 GitHub Releases）后必须同步 `TASKS.md` 版本台账：新增
-  "Prepare and publish FrameQ vX.Y.Z" 条目，记录发布时间、tag、发布链接、验收要点与残余
+  对应 Locus 版本的条目，记录发布时间、tag、发布链接、验收要点与残余
   风险，并与 release notes、completed ExecPlan 保持一致；不允许发布后遗留版本记录缺口。
-- `desktop-release.yml` **不设置 release 正文**，draft 上显示的是 `tauri-action` 的通用占位
-  文本（`FrameQ desktop installer and Tauri updater artifacts.`）。发布时必须用
+- `desktop-release.yml` 在 Windows 构建步骤中将 `releaseBody` 设为占位文本
+  `Locus desktop installer.`。发布时必须用
   `gh release edit vX.Y.Z --notes-file docs/releases/vX.Y.Z.md` 把已审阅的 notes 写上去，并
   回读比对正文与源文件一致；只看到 draft 变 published 不能算发布完成。
 

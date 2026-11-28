@@ -1,18 +1,18 @@
-# FrameQ Web Marketing Site Spec
+# Locus Web Marketing Site Spec
 
 ## Status
 
 2026-10-11 visual revision approved by the user: all three existing `site/` routes adopt the Oil Find reference system documented in `docs/design-docs/web-marketing-site-design.md`. This revision supersedes the historical OKLCH migration/font-pairing/floating-navigation styling below; route, content, release, SEO, and privacy requirements still apply. Execution: `docs/exec-plans/completed/2026-10-11-site-native-surface-redesign-plan.md`.
 
-Current visual acceptance: #eef1f5/#e6eaf0 canvas with one subtle top blue wash; system UI/display/mono stacks; 800px primary content column, 1080px navigation maximum; 46px/600 hero and 28px/600 section headings; 16px white 74% surfaces and a 22px white 90% demo surface; 10px controls and 14px primary hero CTA; 104px desktop/76px mobile section spacing. Use #2f7cf6 for highlights and the large CTA, #1f66d6 for small filled controls and text links; readable muted text is stronger than the reference's 42% alpha. Mobile controls retain at least 44px touch height. No simulated window chrome, grain, cursor-following glow, 3D tilt, parallax, or ripple effects. Reduced motion disables transforms/animation; content remains visible without JavaScript. The reference is visual inspiration, not a source of FrameQ content or claims.
+Current visual acceptance: #eef1f5/#e6eaf0 canvas with one subtle top blue wash; system UI/display/mono stacks; 800px primary content column, 1080px navigation maximum; 46px/600 hero and 28px/600 section headings; 16px white 74% surfaces and a 22px white 90% demo surface; 10px controls and 14px primary hero CTA; 104px desktop/76px mobile section spacing. Use #2f7cf6 for highlights and the large CTA, #1f66d6 for small filled controls and text links; readable muted text is stronger than the reference's 42% alpha. Mobile controls retain at least 44px touch height. No simulated window chrome, grain, cursor-following glow, 3D tilt, parallax, or ripple effects. Reduced motion disables transforms/animation; content remains visible without JavaScript. The reference is visual inspiration, not a source of Locus content or claims.
 
-Draft。本 spec 定义 FrameQ 公开宣传独立站的产品边界、信息架构、技术栈、设计系统迁移、内容安全约束和验收门禁。它是 [`docs/design-docs/web-marketing-site-design.md`](../design-docs/web-marketing-site-design.md) 的下位实现规格：当二者冲突时，以 design-doc 与 `docs/DESIGN.md` 为上位约束，以本 spec 锁定具体技术决策与页面清单。
+本文定义宣传站的首页、下载页和隐私页。桌面产品行为见[当前架构](../ARCHITECTURE.md)，站点部署见[营销站部署手册](../../deploy/marketing-deployment.md)。
 
 ## Background
 
-FrameQ 当前公开面只有 GitHub 仓库、release notes 和 server 端登录/dashboard 页。新访客没有一条受控路径去理解"FrameQ 是什么、为什么本地优先值得信任、怎么下载、支持哪些平台与视频来源"。[`docs/design-docs/web-marketing-site-design.md`](../design-docs/web-marketing-site-design.md) 已 Draft 定义了产品/体验/内容安全规范，[`design-system/`](../../design-system/) 提供了 token 种子与视觉参考，但二者均非运行时代码——宣传站目前是 0 实现。
+宣传站负责向新访客说明 Locus 能处理的来源、本地数据和外部模型调用，并提供已发布版本的下载入口。
 
-本 spec 启动宣传站的首次实现：独立顶级目录 `site/`，静态优先技术栈 Astro，OKLCH token 系统从 `design-system/globals.css` 迁移升级，首版交付首页、下载页、隐私页三页。
+站点使用独立的 Astro 工程，源文件位于不纳入 Git 的 `site/`。
 
 ## Goals
 
@@ -21,7 +21,7 @@ FrameQ 当前公开面只有 GitHub 仓库、release notes 和 server 端登录/
 - 首版交付三个页面：首页 `/`、下载页 `/download`、隐私页 `/privacy`。首页信息架构对齐 design-doc § 信息架构：首屏、工作流、本地优先信任边界、输出物、支持来源、下载入口、FAQ。
 - 建立 OKLCH 三层 token 系统（primitive → semantic → component，对齐 `ckm:design-system` 规范），从 `design-system/globals.css` 的 hex token（`#0066cc` 等）迁移升级，作为 `site/src/styles/tokens.css` 的正式 token；`design-system/globals.css` 保持 reference-only 不变。
 - 视觉系统遵循 Hallmark 反 AI-slop 规范：OKLCH 颜色、4pt 间距、2+1 字体配对、8 状态交互组件、`prefers-reduced-motion` 支持、移动端 320/375/414/768 px 全部可读无横向滚动。
-- 公开文案与 FrameQ 产品事实一致：本地优先隐私边界、ASR 模型首启按需下载（不内置安装包）、可选云端 AI 整理需用户确认、支持的视频来源范围与已知限制。
+- 公开文案须说明受支持的来源、媒体任务的模型准备时机、自动标题与工作间生成各自的数据传输。
 - 下载页 release metadata 来自 GitHub Releases 真实产物，不硬编码猜测值；对应平台安装包未验证前不宣称支持。
 - 隐私页用普通语言解释数据流，与 [`docs/SECURITY.md`](../SECURITY.md) 和产品文档一致。
 
@@ -109,27 +109,27 @@ Current implementation (2026-10-11) is the user-approved Native Surface system i
 
 按 DOM 顺序的 section 清单（最终宏结构在 ExecPlan 的 Hallmark macrostructure 阶段确定，候选：Stat-Led / Workbench / Marquee Hero）：
 
-1. **Header** — 品牌 `FrameQ`、导航链接（首页/下载/隐私/GitHub）、主下载 CTA。
+1. **Header** — 品牌 `Locus`、导航链接（首页/下载/隐私/GitHub）、主下载 CTA。
 2. **Hero** — 产品名、品类描述 `视频转文字与 AI 整理桌面工具`、本地优先信任语、主下载按钮、次级"查看工作流"按钮、真实产品截图或忠实产品视觉。
 3. **Workflow** — 4-5 个紧凑步骤：粘贴公开链接 → 提取本地媒体 → 本地转写 → 可选 AI 总结/灵感生成。每步带清晰状态标签。
-4. **Trust Boundary** — 三栏：本地数据（视频/音频/文字稿）、可选云端数据（用户确认后的 AI 整理 LLM 调用）、绝不包含的数据（私有视频访问、Cookie 登录、安装包内置 ASR 权重/LLM key）。
+4. **Trust Boundary** 说明媒体与文章的本机保存、自动标题向供应商发送的文字稿样本，以及用户确认工作间工具后发送的文本。
 5. **Output Preview** — 文字稿、Markdown 总结、Mermaid 思维导图文件、AI 灵感结果示例（标注为示例，非真实用户内容）。
 6. **Supported Sources** — 当前支持的公开链接范围（抖音/B站/小红书/YouTube 公开视频）与已知限制（私有/会员/年龄限制视频不支持）。
-7. **Download Entry** — 平台可用性提示（macOS Apple Silicon / macOS Intel / Windows）、版本号、首启模型下载说明、跳转 `/download` 的 CTA。
+7. **Download Entry** 展示所选版本已有的安装包和版本号，并提供下载页入口。
 8. **FAQ** — 模型缓存、日志、网络失败、公开视频限制、联系路径。首版用简单列表或 accordion（问题足够简短时）。
 9. **Footer** — release notes 入口、隐私页、GitHub 仓库、支持联系方式。
 
 ### 下载页 `/download`
 
-- 仅展示真实存在的发行产物：macOS Apple Silicon、macOS Intel、Windows。对应平台未验证前不显示。
+- 以所选 GitHub Release 实际附带的文件为准。当前构建目标是 Windows x64 和 macOS Apple Silicon。
 - 每个平台卡片包含：平台名、架构、版本号、文件类型、文件大小提示、下载链接（指向 GitHub Releases 真实 URL）、安装说明链接。
-- 清楚说明 ASR 模型在首启按需下载，不内置在安装包中。
+- 用户提交通过验证的媒体任务后，应用检查 ONNX 模型，仅在缺少模型时下载。
 - release notes 摘要来自 `docs/releases/vX.Y.Z.md`，通过 content collections 同步。
 - 不展示虚假版本号、虚假文件大小或未发布的平台。
 
 ### 隐私页 `/privacy`
 
-- 用普通语言解释数据流：哪些数据留在本地（视频/音频/文字稿/模型缓存）、哪些数据可能离开本机（用户确认后的 AI 整理 LLM 调用，仅 prompt 文本）、何时需要用户确认。
+- 说明本机保存哪些数据，以及何时会发送文本。新建媒体笔记自动生成标题时，短稿发送全文，长稿取样。工作间工具和文字稿整理在用户确认后发送所需文本。[数据传输边界](../ARCHITECTURE.md)
 - 与 [`docs/SECURITY.md`](../SECURITY.md) 和 [`docs/design-docs/core-beliefs.md`](../design-docs/core-beliefs.md) 一致。
 - 说明不收集 analytics、不加载追踪脚本、不嵌入第三方内容（首版）。
 - 说明激活码、账号、AI Credit 等服务端能力的隐私边界（由 server 端策略承载，宣传站仅描述）。
@@ -138,7 +138,7 @@ Current implementation (2026-10-11) is the user-approved Native Surface system i
 
 对齐 [AGENTS.md](../../AGENTS.md) § 对外分发补充规则与 [docs/design-docs/web-marketing-site-design.md](../design-docs/web-marketing-site-design.md) § 内容安全与产品事实：
 
-- 不得暗示 FrameQ 能访问私有、会员、登录、年龄限制或验证码保护的视频。
+- 不得暗示 Locus 能访问私有、会员、登录、年龄限制或验证码保护的视频。
 - 不得暗示安装包内置 ASR 权重、云端 LLM key、云端 LLM 模型或用户私有配置。
 - 对应平台的安装包经过验证前，不得宣称该平台已支持。
 - 公开文案必须区分本地转写与可选云端 AI 整理。
@@ -208,10 +208,10 @@ Current implementation (2026-10-11) is the user-approved Native Surface system i
 
 - `site/` 目录存在，包含 `package.json`、`astro.config.mjs`、`tsconfig.json`、`src/pages/index.astro`、`src/pages/download.astro`、`src/pages/privacy.astro`、`src/styles/tokens.css`。
 - `npm --prefix site run build` 成功生成静态产物到 `site/dist/`，无 TypeScript 错误。
-- 首页 `/` 渲染：Header、Hero（含产品名 `FrameQ`、品类、信任语、CTA）、Workflow、TrustBoundary、OutputPreview、Supported Sources、Download Entry、FAQ、Footer 九个 section。
+- 首页 `/` 渲染：Header、Hero（含产品名 `Locus`、品类、信任语、CTA）、Workflow、TrustBoundary、OutputPreview、Supported Sources、Download Entry、FAQ、Footer 九个 section。
 - 下载页 `/download` 仅展示真实存在的发行产物；release metadata 来自 GitHub Releases 真实 URL，不硬编码。
 - 隐私页 `/privacy` 用普通语言解释数据流，与 `docs/SECURITY.md` 一致。
-- `site/src/styles/tokens.css` 包含三层 OKLCH token（primitive / semantic / component），FrameQ 蓝 `#0066cc` 已迁移为 OKLCH primitive。
+- `site/src/styles/tokens.css` 包含三层 OKLCH token（primitive / semantic / component），Locus 蓝 `#0066cc` 已迁移为 OKLCH primitive。
 - 移动端 320/375/414/768 px 全部可读，无横向滚动；桌面端 1024/1440/1920 px 内容受控且无溢出。
 - 键盘 Tab 可达所有交互元素，`:focus-visible` 可见。
 - `prefers-reduced-motion: reduce` 时动画暂停或简化为 opacity 过渡。

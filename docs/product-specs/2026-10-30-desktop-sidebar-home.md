@@ -15,13 +15,13 @@ Confirmed visual target, existing workflow integration, and persistent local Col
 
 ## Existing capabilities
 
-- Home accepts supported public or authorized video links and a single local video or audio file, reusing the Rust-owned media selection token and current account/model checks.
+- Home accepts supported public or authorized video links, webpage URLs and a single local video or audio file. File imports use a Rust-owned selection token. Webpages open the article extraction workflow.
 - Choosing a file does not start processing. A selected file can be removed, restoring the retained URL draft. Submission remains explicit and keyboard accessible.
 - Notes presents actual local history and opens the existing task workspace. Processing, transcript editing, saved files, AI confirmation, cancellation, recovery, deletion confirmation, and export remain available.
 - Artifacts groups existing user-facing artifacts by their parent task. Opening an entry restores that task through the current history detail boundary; raw paths and internal manifest files are not displayed.
 - The sidebar refreshes from local history on startup and after stable task changes. Loading, empty, and unavailable states are distinct. Failed reads never manufacture history records.
-- Account, Settings, and updates remain reachable. Localized application copy supports Simplified Chinese, Traditional Chinese, and English. Navigation titles and related guidance use the product glossary in the selected language.
-- Settings opens from the bottom-left account menu. The top toolbar retains navigation, update, and window controls.
+- Localized application copy supports Simplified Chinese, Traditional Chinese, and English. Navigation titles and related guidance use the product glossary in the selected language.
+- Account and Settings open from the bottom-left account menu. The top toolbar contains sidebar, navigation and window controls. Notes and Artifacts both provide Manage history.
 
 ## Interaction requirements
 

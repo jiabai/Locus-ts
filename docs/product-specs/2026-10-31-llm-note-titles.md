@@ -2,23 +2,23 @@
 
 ## Status
 
-Automatic LLM title generation follows transcription and consumes one additional AI Credit. The Home composer omits the title-generation disclosure paragraph.
+New media notes request a title from the selected LLM after saving the transcript. Managed calls cost one AI Credit per checkout. BYOK calls are billed by the configured provider. The processing workspace and title-retry notice currently show the managed price for both sources.
 
 ## User-visible behavior
 
-- A newly created URL or local-media note automatically generates its title after the authoritative transcript has been saved successfully.
+- A newly created video-link or local-media note requests a title after the authoritative transcript has been saved successfully. A webpage note uses the extracted page title.
 - The Home composer does not display the automatic-title cloud-call and extra-Credit paragraph in Simplified Chinese, Traditional Chinese, or English. Controls do not reference the removed paragraph through accessibility descriptions.
 - The title uses the UI language captured at submission. Changing the interface language during processing does not change that request's output language or translate an already saved title.
 - The title is a concise description grounded in the transcript: normally 12–24 Chinese characters or at most 10 English words. The persisted value is trimmed, non-empty, single-line plain text with at most 60 Unicode characters. The model receives an explicit title-delivery schema; empty, malformed, over-limit, or control-character output fails validation without an automatic repair call.
 - Title generation is a visible processing step with cancellation. The note is considered fully complete only after this step succeeds. Notes with an already saved transcript remain available if title generation fails, is cancelled, or cannot start because quota is unavailable.
-- Title failure displays a localized explanation and an explicit retry action. Retrying performs one new managed call with its own checkout identifier and the same cost disclosure. A failed attempt never invents a generated title or removes the transcript.
-- Once committed, one saved title appears consistently in the sidebar, Notes, Collection note lists, Artifacts groups, task toolbar, and history-management/deletion descriptions. Transcript preview remains separate from the title.
+- When a title attempt fails, is cancelled or is interrupted, the reader shows a localized explanation, cost disclosure and retry action. A manual retry checks desktop account eligibility before requesting a title from the selected provider. The saved transcript stays available.
+- Once committed, the title appears in the sidebar, Notes, Collection note lists, Artifacts groups, the reading workspace header and history-management/deletion descriptions. A manual display name takes precedence. Transcript preview remains separate from the title.
 - Existing notes are not bulk-renamed or charged when the app starts or history refreshes. Reopening a note, editing a transcript, and reusing an existing URL task do not automatically generate another title. Existing notes without a generated title retain their current display behavior.
 
 ## Billing and privacy
 
 - A title attempt performs at most one supplier LLM call. The existing managed provider checks out configuration once for that call and consumes one AI Credit under the current success/failure billing rules. There is no automatic retry, corrective agent turn, or extra finishing call.
-- Local transcription can finish when no AI Credits remain. Quota failure prevents the title call and is shown as a title-specific failure with the saved transcript preserved.
+- Local transcription can finish when no AI Credits remain. In managed mode, a quota failure prevents the supplier call and is shown as a title-specific failure with the saved transcript preserved. A BYOK title call goes directly to the configured supplier.
 - Use the configured LLM provider and existing credential/checkout mechanism. No new provider, server endpoint, pricing rule, or server payload containing note content is introduced.
 - Only a bounded transcript-derived sample and title instructions go directly to the supplier. Sample selection covers the beginning, middle, and end deterministically, with at most 12,000 Unicode characters in total. Source URLs, local file names/paths, video/audio, account details, preferences, and unrelated AI artifacts are excluded from the prompt.
 - Generated titles and generation-state metadata remain in the local task manifest. Titles, transcript samples, prompts, raw exceptions, and supplier responses are excluded from account-server requests and diagnostics.
@@ -35,9 +35,9 @@ Automatic LLM title generation follows transcription and consumes one additional
 
 ## Acceptance
 
-- A real new local-media note and a real new URL note each show the disclosure, save the transcript, perform one title attempt, show progress, and persist the title across app restart.
+- A new local-media note and a new video-link note each show the disclosure in the processing workspace, save the transcript, perform one title attempt, show progress, and persist the title across app restart.
 - Simplified Chinese, Traditional Chinese, and English all show the correct title language and disclosure. Every note-title surface agrees on the persisted value.
 - Offline validation covers absent legacy metadata, empty/over-limit/control-character output, invalid result shapes, and title preservation through unrelated task updates.
 - Actual filesystem checks prove that failed replacement, cancellation, linked paths, and stale task identity cannot damage transcripts, existing titles, artifacts, or Collection membership.
 - Quota failure and supplier failure leave a usable transcript and explicit title retry state. Opening or refreshing history never performs a checkout.
-- Real-provider verification reports actual calls and AI Credits used; unavailable external verification remains explicitly unverified. No mocked provider, invented generated output, or injected native bridge counts as end-to-end evidence.
+- Real-provider verification records the selected source, actual supplier calls and any managed AI Credits used. External verification requires a real provider and the native application.

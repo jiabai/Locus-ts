@@ -24,14 +24,10 @@ callAsyncJavaScript 回调返回正文。JavaScript 消息桥、页面消息处�
 结束时使回调失效、停止加载、解除 delegates、释放 view/data store 并退出自有 helper。
 系统 WebKit XPC 生命周期由系统管理；HTTP 代理以外的网络能力仍受系统 WebKit 公开接口限制。
 
-协议校验可在 macOS 使用实际 Foundation JSON 实现执行：
+在 macOS 的仓库根目录运行以下命令，由构建脚本编译 Swift 协议测试并执行。
 
 ```sh
-mkdir -p build/native-webview-host-tests
-xcrun swiftc -swift-version 5 -parse-as-library app/native-webview-host/macos/HostProtocol.swift app/native-webview-host/macos/tests/ProtocolTests.swift -o build/native-webview-host-tests/macos-protocol-tests
-build/native-webview-host-tests/macos-protocol-tests
+node scripts/build-system-webview-host.mjs --test-protocol
 ```
 
-当前实现环境为 Windows，未提供 Swift/macOS SDK。原生编译、最终 app/dmg 代码签名和 entitlement 回读、
-Sandbox canary、实际 HTTP/HTTPS CONNECT、动态网页、权限、取消与 WebKit XPC 行为尚未运行验证，
-这些检查继续作为 macOS 发行门禁。ProtocolTests.swift 同样需要 macOS Swift 工具才能执行。
+2026-11-05 的 macOS Intel 和 Apple Silicon 验收覆盖了 Swift 协议、静态及 JavaScript 网页的提取、保存与重新打开，并核验当时应用和 DMG 内的宿主、资源与临时签名。图形界面、Gatekeeper 与权限交互、部分 WebView 专项安全测试仍待验证。该记录对应当时的提交；当前发行包的 Deno worker 需要独立验证。[验收记录](../../../docs/exec-plans/completed/2026-11-05-release-readiness-plan.md)

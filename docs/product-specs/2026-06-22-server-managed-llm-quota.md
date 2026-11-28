@@ -1,23 +1,22 @@
 # Server-Managed LLM Config and Monthly Quota
 
-FrameQ should let paid users generate insight topics without configuring an LLM locally. The administrator manages a dedicated FrameQ-client LLM key on the server, and the desktop client retrieves it only when a signed-in user with active entitlement starts insight generation.
+In managed mode, the administrator configures a dedicated Locus supplier key on the server. During generation, the worker requests credentials through the signed-in user's account. For user-owned keys, see the [BYOK specification](2026-11-10-llm-byok-custom-providers.md).
 
 ## Requirements
 
-- Desktop settings no longer expose insight LLM base URL, API key, model, or timeout.
-- Admin Web can configure provider, base URL, model, timeout, and the dedicated FrameQ client API key.
+- Admin Web configures the managed provider, base URL, model, timeout and dedicated client API key. Desktop settings handle the user's separate BYOK profiles.
 - The LLM API key is encrypted before being stored in SQLite and is never fully displayed in Admin responses.
 - Each 31-day activation grants 20 AI Credits.
 - Administrators may add quota only through the audited entitlement-adjustment operation. FrameQ has no supported administrator flow to silently set, reduce, or reset a user's remaining quota.
-- One AI Credit is consumed per cloud LLM chat-completion/API call attempt, not per AI整理 generation attempt. A single confirmed AI整理 run may therefore consume multiple Credits when the worker generates Mermaid mindmap, summary, topic planning, and insight-topic details through separate LLM calls.
-- The desktop/worker/server accounting boundary must authorize or record one AI Credit for each supplier LLM API call attempt. Reusing the same per-call checkout/request ID must not double-charge that same call attempt.
+- Each distinct successful managed checkout consumes one AI Credit. Managed summary, inspiration, dissection and note title generation check out credentials per model call. Draft generation checks out once per run and shares the credentials across tool turns. Transcript polishing checks out once per run and shares the credentials across chunks.
+- Reusing the same checkout request ID for the same user must not debit another Credit.
 - Distinct concurrent checkout IDs must not overrun the remaining balance. Server checkout uses one
   database conditional entitlement update and the unique per-call usage event in the same
   transaction; an event-write failure rolls back the increment.
 - Renewing before expiry extends entitlement and adds 20 more AI Credits; reactivating after expiry starts a fresh 31-day window with 20 Credits and 0 used.
 - Account status shows entitlement and remaining AI Credits. User-facing copy must not present this balance as a guaranteed number of AI-generation actions.
 - `/api/desktop/account` exposes separate gates: `can_process` means the signed-in user has an active entitlement for local video/audio/ASR processing; `can_generate_ai` means the user can start a confirmed AI output and therefore also requires server LLM config plus remaining quota.
-- Users with no entitlement or expired entitlement cannot start local processing or AI generation. Users with no remaining Credits or missing server LLM config can still run local transcription, but cannot start summary or inspiration generation.
+- An inactive or expired entitlement blocks new local processing. An active user with exhausted Credits or missing managed LLM configuration can still run local transcription. The desktop's manual generation controls check `can_generate_ai` even when BYOK is selected. Once running, the BYOK worker calls the user's supplier directly. Draft search also requires an authenticated AnySearch checkout.
 
 ## Security Boundary
 
@@ -30,7 +29,7 @@ FrameQ should let paid users generate insight topics without configuring an LLM 
 
 - Admin can save and replace the LLM config, including a new API key, without the key being exposed back in full.
 - A desktop user can redeem an activation code and see 20 available AI Credits.
-- Starting AI整理 checks account/config readiness before the first LLM call, then consumes one AI Credit per LLM API call attempt made during that AI整理; one AI整理 may consume multiple Credits.
+- Managed generation checks account/config readiness before requesting credentials. The server records the debit at checkout, and subsequent supplier failures preserve that debit.
 - Reusing the same per-call checkout/request ID does not double-charge that same LLM API call attempt.
 - Independent Prisma clients racing distinct IDs for the final Credit permit exactly one consumed
   result; racing the same ID consumes once and subsequent safe retry returns the existing checkout.

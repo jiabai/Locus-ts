@@ -7,7 +7,10 @@ Locus TypeScript worker。协议入口的全部模式都已迁移：`--download-
 检索工作间与三平台下载 fallback 都在本目录；发行包里由随包 Deno 执行同一份源码，
 迁移计划见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md`。
 
+从仓库根目录安装依赖并运行检查。
+
 ```bash
+cd worker-ts
 npm install          # onnxruntime-node@1.29.0、@modelcontextprotocol/sdk、yaml
 npm run typecheck    # tsc --noEmit
 npm test             # 不需要模型：接口契约、配置解析、VAD 事件流、缓存校验、下载语义、产物事务、媒体归一化、任务清单、两条管线、AI 请求/工具循环/提示词/偏好词表/标题/整理稿/解剖报告/成稿与检索工作间
@@ -18,57 +21,38 @@ npm test             # 不需要模型：接口契约、配置解析、VAD 事�
 宿主按 `deno run --config deno.json --allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env src/cli.ts <模式>` 启动：
 
 ```bash
-# 与宿主完全相同的启动形态（组装后的目录或本仓库都适用）
-deno run --config deno.json --allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env \
+# 在 worker-ts/ 或组装后的 worker-ts 目录中执行
+printf '%s' '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}' | \
+  deno run --config deno.json --allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env \
   src/cli.ts --resolve-source-stdin
 ```
 
-# 按 worker 协议跑一次模型下载：stderr 事件 + stdout 单行结果 + 退出码
-APP_MODEL_DIR=<数据根>/models node --experimental-strip-types src/cli.ts \
+以下 Bash 示例在 `worker-ts/` 中运行。`DATA_ROOT` 为数据根目录，`TASK_ID` 为该目录下已有任务的标识。生成前需设置 BYOK 环境变量或托管凭证，见「AI 生成」。
+
+```bash
+export APP_MODEL_DIR="${DATA_ROOT:?请设置数据根目录}/models"
+export APP_OUTPUT_DIR="$DATA_ROOT/outputs"
+export APP_CACHE_DIR="$DATA_ROOT/cache"
+
+# 准备模型。已有完整缓存时直接复用。
+node --experimental-strip-types src/cli.ts \
   --download-asr-model --asr-model iic/SenseVoiceSmall-onnx
 
-# 跑一条本地音频任务：请求走 stdin，结果一行 JSON
-printf '%s' '{"contract_version":4,"source_path":"…/a.wav","media_kind":"audio",
-"safe_display_name":"a.wav","source_extension":"wav","asr_model":"iic/SenseVoiceSmall-onnx"}' \
-  | APP_OUTPUT_DIR=<数据根>/outputs APP_CACHE_DIR=<数据根>/cache \
-    APP_MODEL_DIR=<数据根>/models node --experimental-strip-types src/cli.ts \
+# 将 source_path 替换为当前系统上已有 WAV 文件的绝对路径。
+printf '%s' '{"contract_version":4,"source_path":"/media/a.wav","media_kind":"audio","safe_display_name":"a.wav","source_extension":"wav","asr_model":"iic/SenseVoiceSmall-onnx"}' \
+  | node --experimental-strip-types src/cli.ts \
     --process-local-media-stdin
 
-# 为已转写的任务重新生成摘要与导图（BYOK 或托管凭证由环境变量提供）
-printf '%s' '{"task_id":"<任务 id>","target":"summary","output_language":"zh-CN"}' \
-  | APP_OUTPUT_DIR=<数据根>/outputs APP_CACHE_DIR=<数据根>/cache \
-    APP_LLM_API_KEY=<key> APP_LLM_MODEL=<model> APP_LLM_BASE_URL=<url> \
-    node --experimental-strip-types src/cli.ts --retry-insights-stdin
+# 为指定任务生成要点总结和脑图。
+printf '{"task_id":"%s","target":"summary","output_language":"zh-CN"}' "${TASK_ID:?请设置任务标识}" \
+  | node --experimental-strip-types src/cli.ts --retry-insights-stdin
 
-# 重新生成笔记标题（只接受三个字段；stderr 发两条 title.generation.* 进度事件）
-printf '%s' '{"task_id":"<任务 id>","target":"title","output_language":"zh-CN"}' \
-  | APP_OUTPUT_DIR=<数据根>/outputs APP_CACHE_DIR=<数据根>/cache \
-    APP_LLM_API_KEY=<key> APP_LLM_MODEL=<model> APP_LLM_BASE_URL=<url> \
-    node --experimental-strip-types src/cli.ts --retry-insights-stdin
-
-# 整理文字稿（原稿只读，产出 transcript/polished.txt 与 polished.meta.json）
-# 每段前发一条 ai.generation.running；整次只 checkout 一次托管凭证
-printf '%s' '{"task_id":"<任务 id>","target":"transcript","output_language":"zh-CN"}' \
-  | APP_OUTPUT_DIR=<数据根>/outputs APP_CACHE_DIR=<数据根>/cache \
-    APP_LLM_API_KEY=<key> APP_LLM_MODEL=<model> APP_LLM_BASE_URL=<url> \
-    node --experimental-strip-types src/cli.ts --retry-insights-stdin
-
-# 生成文字稿解剖报告（submit_dissection 单工具交付；产出 ai/dissection.json 与 ai/dissection.md）
-# 每次模型请求前发一条 ai.generation.running（attempt/total 固定 6）
-printf '%s' '{"task_id":"<任务 id>","target":"dissection","output_language":"zh-CN"}' \
-  | APP_OUTPUT_DIR=<数据根>/outputs APP_CACHE_DIR=<数据根>/cache \
-    APP_LLM_API_KEY=<key> APP_LLM_MODEL=<model> APP_LLM_BASE_URL=<url> \
-    node --experimental-strip-types src/cli.ts --retry-insights-stdin
-
-# 由一条灵感成稿（platform 只接受 9 个 id；检索端点由 ANYSEARCH_MCP_URL 提供）
-# 整次只 checkout 一次托管凭证，40 轮工具循环用 submit_draft 交付，产出 ai/draft.md
-printf '%s' '{"task_id":"<任务 id>","target":"draft","output_language":"zh-CN","insight_id":5,"platform":"douyin"}' \
-  | APP_OUTPUT_DIR=<数据根>/outputs APP_CACHE_DIR=<数据根>/cache \
-    APP_LLM_API_KEY=<key> APP_LLM_MODEL=<model> APP_LLM_BASE_URL=<url> \
-    ANYSEARCH_MCP_URL=<mcp-url> node --experimental-strip-types src/cli.ts --retry-insights-stdin
+# 由指定任务已有的第 5 条灵感生成抖音文字稿，需要检索端点 ANYSEARCH_MCP_URL。
+printf '{"task_id":"%s","target":"draft","output_language":"zh-CN","insight_id":5,"platform":"douyin"}' "$TASK_ID" \
+  | node --experimental-strip-types src/cli.ts --retry-insights-stdin
 ```
 
-注意 `src/cli.ts` 只注册了已实现的模式：别的模式参数会以用法错误（退出码 2）失败，不会静默成功。
+生成灵感、解剖报告、笔记标题或整理稿时，可将总结示例的 `target` 分别改为 `insights`、`dissection`、`title` 或 `transcript`。`insights` 可以附带 `preference_snapshot`。网页任务支持 `summary`、`insights`、`dissection` 和 `draft`，标题与整理稿只用于媒体任务。
 
 推理等价性由 `scripts/asr-verification/run.mjs` 用真实模型与固定语料验证。本包不重复那套基线。
 
@@ -140,9 +124,8 @@ writeTranscriptFiles ──► 任务内 transcript/  ──► commitTaskArtifa
 
 `src/cli.ts` + `src/protocol/` 复现宿主协议，常量来自 `contracts/desktop-worker-contract.json`：
 
-- 进度事件写 stderr，带 `APP_PROGRESS ` / `APP_MODEL_DOWNLOAD ` / `APP_DIAGNOSTIC ` 前缀；
-  终态结果是 stdout 上**恰好一行** UTF-8 JSON。
-- 退出码：0 结果可用、1 失败终态、2 用法错误（后者不产生结果行）。
+- 任务和模型进度分别以 `APP_PROGRESS ` 和 `APP_MODEL_DOWNLOAD ` 前缀写入 stderr。终态结果是 stdout 上的一行 UTF-8 JSON。
+- 媒体、网页、来源识别和重新生成的业务失败写入结果行，退出码为 0。模型下载失败、上述模式读取 stdin 失败、网页操作 ID 不匹配或未处理异常以 1 退出。BYOK 探针通过 `ok` 报告失败。命令参数错误以 2 退出，仅向 stderr 输出用法。
 - 事件发之前按契约校验码、状态、`current_file` 与 `message_args` 白名单；`current_file` 必须是安全
   basename，不会把路径或敏感词写进事件流。
 - 进度表与契约、Python 注册表的一致性由 `scripts/tests/worker-protocol-contract.test.mjs` 守卫。
@@ -247,7 +230,7 @@ golden fixture 在 `tests/fixtures/`，由 `work/ai-spike/prompts_golden.py`、
 复现 Python `insight_retry.py` 的六个分支。要点：
 
 - **只读可信状态**：清单加载要过任务 id、链接与 `nlink`、realpath 边界、残留事务恢复、
-  schema/来源/标题/产物闭集五层校验；权威源文本必须由清单里的 `transcript_txt` 指向固定路径。
+  schema/来源/标题/产物闭集五层校验。媒体任务的 `transcript_txt` 必须指向 `transcript/transcript.txt`，网页任务的 `article_txt` 必须指向 `article/article.txt`。
 - **一次提交**：`summary` / `insights` / `dissection` 的产物与 `task.json` 进同一事务，
   不出现「文件新、清单旧」。已有洞察、标题、草稿种子与解剖报告从磁盘读回合并，
   不因只重算一项而丢失。解剖报告读回时用当前原稿重算来源摘要，被篡改或过期的文件按「没有」处理。

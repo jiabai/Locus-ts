@@ -48,7 +48,7 @@ Acceptance requires: 9-option single-select on the confirmation page with correc
 
 ## Context and Orientation
 
-- **Specs (this change):** [product-spec](../../product-specs/2026-07-15-draft-platform-selection.md), [design-doc](../../design-docs/2026-07-15-draft-platform-selection.md).
+- The platform selection requirements are in the [consolidated draft spec](../../product-specs/2026-10-20-generate-draft.md) and the [platform selection design](../../design-docs/2026-07-15-draft-platform-selection.md).
 - **Parent spec:** `docs/product-specs/2026-07-12-generate-draft-from-inspiration.md` (seed/quota/privacy boundaries — unchanged).
 - **Worker — mapping/prompt:** `worker/frameq_worker/insightflow/prompt.py` (`_SUITABLE_USE_PLATFORM_LABELS` :274, `_platform_label_for_suitable_use` :282, `build_draft_from_inspiration_prompt` :289, "目标平台" line :306/:360).
 - **Worker — agent:** `worker/frameq_worker/draft_agent.py` (`_build_system_prompt` :162 uses `insight.suitable_use` :164; import of `_platform_label_for_suitable_use` :23).

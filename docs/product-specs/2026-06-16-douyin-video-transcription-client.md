@@ -1,5 +1,7 @@
 # Douyin Video Transcription Desktop Client
 
+> The worker and configuration sections below describe the Python implementation. The desktop build now uses the Deno TypeScript worker, the ONNX model and the `APP_*` environment supplied by the host. The current requirements cover model preparation, data location, managed LLM access and BYOK. See the [worker specification](2026-11-13-worker-typescript-rewrite.md), [data storage specification](2026-11-01-data-storage-location.md) and [LLM provider specification](2026-11-10-llm-byok-custom-providers.md).
+
 > UI result presentation is superseded by
 > `2026-07-11-local-transcript-ai-workspaces.md`: one task now uses separate local-transcript and
 > AI-generation workspaces. History compatibility and current-task eligibility are governed by the

@@ -1,4 +1,4 @@
-# FrameQ Activation Code Authorization Spec
+# Locus Activation Code Authorization Spec
 
 > Supersession note (2026-08-24): the administrator-issued distribution path in this document is
 > retained for administrator universal codes, but it is no longer the planned default desktop
@@ -7,14 +7,12 @@
 
 ## Background
 
-FrameQ's first small-user release should keep the email account login flow and use administrator-issued activation codes as the visible monthly pass unlock path.
-
-The monthly pass is the user-facing entitlement name: one successful activation grants 31 days of processing access plus the configured LLM API-call quota. The activation code is the current distribution and redemption method for that monthly pass. WeChat purchase remains a future purchase channel, but it is paused for the first release because of WeChat approval requirements; any WeChat payment code may remain in the repository but must stay disabled and hidden from ordinary users by default.
+Locus uses email login and one-time activation codes. Successful redemption grants a 31-day monthly pass and the code's AI Credit allowance.
 
 ## Goals
 
 - Let signed-in desktop users redeem a one-time activation code to open a 31-day monthly pass for processing.
-- Let the sole administrator, `lantianye@163.com`, generate and inspect activation codes through a server-hosted Admin Web page.
+- Let the configured administrator generate and inspect activation codes through Admin Web.
 - Reuse the existing `Entitlement` record as the only processing gate.
 - Keep videos, audio, transcripts, history, and local model cache on the user's machine. LLM key/config is managed by FrameQ server, not desktop `.env`.
 
@@ -28,9 +26,7 @@ The monthly pass is the user-facing entitlement name: one successful activation 
 
 ## Admin Requirements
 
-- Admin login uses a purpose-scoped email OTP and only allows `FRAMEQ_ADMIN_EMAIL`. Development may
-  retain `lantianye@163.com` as an explicit compatibility fallback, but production startup requires
-  the administrator email to be configured.
+- Admin login uses a purpose-scoped email OTP. Production requires `APP_ADMIN_EMAIL` and permits only that address to sign in as administrator.
 - Admin sessions are stored in HttpOnly cookies and expire after 12 hours.
 - The Admin page can generate one-time activation codes for 31-day monthly passes with a default 30-day redemption deadline.
 - The Admin page lists users, current entitlement status, and activation code status.
@@ -40,11 +36,10 @@ The monthly pass is the user-facing entitlement name: one successful activation 
 
 - No public self-serve checkout, WeChat purchase entry, invoice, refund, coupon marketplace, or multi-admin role system in this version.
 - No automatic renewal and no paid-plan tiering beyond the fixed 31-day activation code.
-- WeChat purchase is paused because of WeChat approval requirements. It may be kept as disabled code for later use, but it must not be exposed unless the product explicitly re-enables that channel.
 
 ## Acceptance Criteria
 
-- Admin can log in with `lantianye@163.com`, generate a code, and see it listed without full plaintext storage.
+- The configured administrator can sign in, generate a code and see its prefix in the list. The database stores the code hash and prefix.
 - A desktop user can redeem a valid code once and immediately receives an active monthly pass with `can_process=true`.
 - Reusing the same code, redeeming an expired code, or using a wrong code does not extend the monthly pass entitlement.
 - One administrator OTP creates at most one administrator session and cannot be consumed by the

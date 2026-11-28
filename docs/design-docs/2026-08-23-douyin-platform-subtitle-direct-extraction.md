@@ -66,7 +66,7 @@ note.video.mediaV2
 | `videoInfoRes` / `item_list` / `play_addr` | 均不存在 |
 | 现有页面解析器 | 按设计抛出“分享页没有 videoInfoRes” |
 
-对应代码入口见 [`source.py`](../../worker/frameq_worker/douyin/source.py)、[`page.py`](../../worker/frameq_worker/douyin/page.py) 和 [`douyin_fallback.py`](../../worker/frameq_worker/douyin_fallback.py)。
+调查时使用的 Python 参考实现见 [`source.py`](../../worker/worker_core/douyin/source.py)、[`page.py`](../../worker/worker_core/douyin/page.py) 和 [`douyin_fallback.py`](../../worker/worker_core/douyin_fallback.py)。
 
 ### 3.2 公开 HTTP 入口
 
@@ -132,9 +132,9 @@ return find_subtitle_transcript(path)
 
 当前不应直接修改生产代码来宣称“抖音支持平台字幕”，因为目标链接尚未暴露任何可下载字幕文件。若后续拿到一个公开响应中确实带字幕轨的抖音样本，再按以下边界立项：
 
-- 在 `worker/frameq_worker/douyin/` 增加作品字幕字段解析和确定性语言选择；
+- 在抖音来源模块增加作品字幕字段解析和确定性语言选择；
 - 不修改现有视频流选择和下载成功/失败语义；
-- 复用 `worker/frameq_worker/subtitles.py` 的 SRT/VTT 解析；
+- 复用 worker 中的 SRT/VTT 解析；
 - 增加 `source=subtitle` 的 transcript metadata，禁止写入 ASR engine；
 - 增加“资源缺失/格式异常 → 未命中或既有 ASR 兜底”的单测；
 - product spec 和 ExecPlan 明确“抖音公开字幕探测”是否进入产品范围。
@@ -156,4 +156,4 @@ return find_subtitle_transcript(path)
 - 抖音现有 fallback 参考：[`easydownload-douyin-fallback.md`](../references/easydownload-douyin-fallback.md)
 - 抖音 fallback 模块边界：[`2026-07-20-douyin-fallback-module-split.md`](2026-07-20-douyin-fallback-module-split.md)
 - 小红书已验证字幕方案：[`2026-08-23-xiaohongshu-platform-subtitle-direct-extraction.md`](2026-08-23-xiaohongshu-platform-subtitle-direct-extraction.md)
-- FrameQ 字幕解析器：[`subtitles.py`](../../worker/frameq_worker/subtitles.py)
+- 字幕解析器见 [TypeScript 桌面实现](../../worker-ts/src/media/subtitles.ts)和 [Python 参考实现](../../worker/worker_core/subtitles.py)。

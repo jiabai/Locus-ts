@@ -4,15 +4,11 @@
 
 This note records how EasyDownload implements the chain of `local CA generation -> PEM persistence -> OS trust store install -> Windows UAC elevation -> macOS admin password prompt -> Linux trust anchor drop`. It is preserved as engineering reference only.
 
-The current FrameQ product boundary in [docs/SECURITY.md 2026-06-26 Public Link Fallback Safety Boundary](../../SECURITY.md) explicitly forbids migrating this chain into the product default path:
-
-> FrameQ must not migrate EasyDownload's WeChat MITM, certificate authority installation, system proxy changes, or administrator-elevation behavior.
-
-This reference must therefore be read as **technical reconnaissance for a hypothetical future decision, not as a recipe to implement**. Anyone reading this doc should be aware that adopting any of the behaviors below in the FrameQ product path would require a coordinated amendment of [docs/SECURITY.md](../../SECURITY.md), [AGENTS.md](../../AGENTS.md) core beliefs, and at least one product spec. No such amendment is planned in the active ExecPlan set.
+Locus excludes certificate authority installation, system proxy changes and privilege elevation from public-link processing. See the [public link fallback security boundary](../SECURITY.md#2026-06-26-public-link-fallback-safety-boundary) and [project rules](../../AGENTS.md).
 
 ## Source
 
-- Local reference project: `lib-external/EasyDownload`
+- Local reference project at the time of review: `lib-external/EasyDownload`. This external checkout is excluded from Git. File references below use paths within that checkout.
 - License: MIT, see `lib-external/EasyDownload/LICENSE`
 - Primary files reviewed:
   - `lib-external/EasyDownload/internal/proxy/cert.go` — core CA generation and PEM persistence
@@ -26,7 +22,7 @@ This reference must therefore be read as **technical reconnaissance for a hypoth
 
 ## Why This Reference Exists
 
-FrameQ is a Tauri 2 + Python desktop client. EasyDownload is a Go + Wails project that solves a different product problem (general media downloader, including WeChat Channels via MITM). Three concerns motivate keeping a written record of EasyDownload's MITM/CA/admin chain even though the behavior is out of scope:
+At the time of this review, FrameQ used Tauri 2 and a Python worker. The scenarios below record that historical context. The current Locus desktop build uses a TypeScript worker. EasyDownload is a separate Go and Wails media downloader.
 
 1. The pattern is well-trodden and a future FrameQ maintainer may be tempted to copy it. Documenting the actual risks and the OS-level blast radius prevents silent reintroduction.
 2. Some components (PEM file layout, key generation, system CA verification query) are useful even for non-MITM purposes such as self-hosted mTLS or local dev CAs. The reference is careful to mark which parts are MITM-coupled and which are not.
@@ -42,7 +38,7 @@ EasyDownload generates a self-signed RSA CA in-process, with no external CA, no 
 - Key usage: `KeyUsageCertSign | KeyUsageDigitalSignature | KeyUsageCRLSign`.
 - Extended key usage: `ServerAuth | ClientAuth`.
 - `IsCA: true`, `BasicConstraintsValid: true`.
-- Source: [`cert.go` `GenerateCACert`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/proxy/cert.go#L43-L103).
+- Source: `internal/proxy/cert.go`, `GenerateCACert`.
 
 EasyDownload does not implement certificate pinning bypass or per-host scoping. The CA can sign certificates for any hostname, which is the reason it must never be installed into the system trust store for the FrameQ product.
 
@@ -55,7 +51,7 @@ The CA key and certificate are written as two PEM files in a private directory:
 - Default dir: configured per `CertManager` instance (e.g. under app-local data, not under the install path).
 - Permissions: 0o755 on the directory, no explicit file permission tightening on Linux/macOS.
 - `CertExists()` returns true only if both files are present and readable.
-- Source: [`cert.go` `NewCertManager` / `EnsureCertDir` / `CertExists` / `GenerateCACert`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/proxy/cert.go#L11-L17) and [lines around the file writes](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/proxy/cert.go#L103-L141).
+- Source: `internal/proxy/cert.go`, lines 11–17 and 103–141 in the reviewed checkout.
 
 FrameQ-relevance beyond MITM: the PEM layout is identical to what `cryptography` and `pyOpenSSL` produce. If FrameQ ever stores a self-generated CA for a non-MITM purpose (e.g., signing a local mTLS pair for a self-hosted AI service), this layout is a reasonable starting point. The key handling must still be tightened (0o600 on the key, parent dir 0o700, never written to a network share).
 
@@ -66,7 +62,7 @@ EasyDownload uses the Windows CryptoAPI directly through `golang.org/x/sys/windo
 - `IsCertInstalled` — opens `LocalMachine\ROOT` first, then falls back to `CurrentUser\ROOT`. Searches by subject CN (`EasyDownload Root CA`) and bytewise-encodes the match against `cert.Raw`.
 - `InstallCert` — opens `LocalMachine\ROOT` with `CERT_SYSTEM_STORE_LOCAL_MACHINE`, builds a `CertCreateCertificateContext` from the DER bytes, and calls `CertAddCertificateContextToStore` with `CERT_STORE_ADD_REPLACE_EXISTING`.
 - `UninstallCert` — same store path; iterates matches and calls `CertDeleteCertificateFromStore`.
-- Source: [`cert_windows.go`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/proxy/cert_windows.go).
+- Source: `internal/proxy/cert_windows.go`.
 
 Properties that matter for the FrameQ security review:
 
@@ -82,7 +78,7 @@ EasyDownload detects and requests UAC elevation as a separate utility:
 - `RestartAsAdmin()` uses `Shell32!ShellExecuteW` with the `runas` verb to relaunch the current executable. It uses the executable directory as the working directory to reduce DLL hijacking risk, and parses `os.Args[1:]` to preserve arguments.
 - `ShellExecuteW` return codes `<= 32` are translated to localized error messages (code 5 = access denied or user cancelled UAC).
 - `CanRestartAsAdmin()` is hardcoded `true` on Windows.
-- Source: [`admin_windows.go`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/utils/admin_windows.go).
+- Source: `internal/utils/admin_windows.go`.
 
 For the FrameQ product path the safer pattern is: never run the GUI as admin; spawn a dedicated helper subprocess that takes a single, narrow CLI argument (e.g. `--install-frameq-ca <path>`), prompts UAC once via `ShellExecuteW`, and exits. EasyDownload's `RestartAsAdmin` relaunches the whole application, which is broader than necessary for CA install.
 
@@ -93,13 +89,13 @@ EasyDownload uses the `security` CLI rather than a native API:
 - `IsCertInstalled()` — runs `/usr/bin/security verify-cert -c <path> -p basic -l -L -q`. If the CA is not in any keychain the command fails.
 - `InstallCert()` — if not already installed, runs `/usr/bin/security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain <path>` with **administrator privileges** via the helper described below.
 - `UninstallCert()` — `/usr/bin/security remove-trusted-cert -d <path>` with the same helper.
-- Source: [`cert_darwin.go`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/proxy/cert_darwin.go).
+- Source: `internal/proxy/cert_darwin.go`.
 
 The privileged helper (`darwin_exec.go`):
 
 - If `os.Geteuid() == 0`, runs `/bin/sh -c <script>` directly.
 - Otherwise, wraps the script in AppleScript and runs `osascript -e 'do shell script "<script>" with administrator privileges'`. This pops the standard macOS admin password dialog. The helper detects `user canceled` and surfaces a structured error.
-- Source: [`darwin_exec.go`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/proxy/darwin_exec.go).
+- Source: `internal/proxy/darwin_exec.go`.
 
 macOS-specific concerns for the FrameQ security review:
 
@@ -120,7 +116,7 @@ func (cm *CertManager) InstallCert() error {
 }
 ```
 
-Source: [`cert_stub.go`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/proxy/cert_stub.go).
+Source: `internal/proxy/cert_stub.go`.
 
 The non-Windows admin helper is also a stub:
 
@@ -133,7 +129,7 @@ func CanRestartAsAdmin() bool {
 }
 ```
 
-Source: [`admin_other.go`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/utils/admin_other.go).
+Source: `internal/utils/admin_other.go`.
 
 A real Linux port would have to cover the major distribution families because there is no single shared trust store API:
 
@@ -150,7 +146,7 @@ All of these require root. The FrameQ port would have to detect the family at in
 
 ## Python Equivalents (Tauri 2 + Python)
 
-The FrameQ worker is Python. If a future decision ever authorized a non-MITM use of this chain, the Python equivalent of each component is:
+The original reference recorded these Python equivalents for the worker used at the time.
 
 | Concern | Python tool | Notes |
 |---|---|---|
@@ -166,13 +162,13 @@ The FrameQ worker is Python. If a future decision ever authorized a non-MITM use
 | Linux CA install | `subprocess` of the per-family drop path + `update-ca-certificates` / `update-ca-trust` / `trust extract-compat` | Root required; FrameQ would also need to document the supported family list |
 | Linux CA uninstall | Symmetric: remove the file, run the activation command | Must also remove from any NSS / Firefox user DBs if user opted in |
 
-These are pointers, not a recommendation to implement. The product boundary in [docs/SECURITY.md](../../SECURITY.md) still applies.
+The product boundary is defined in the [security policy](../SECURITY.md).
 
 ## Security and Compliance Boundaries
 
-- The FrameQ product path must not add a CA to the OS trust store, must not set a system-wide proxy, and must not request admin elevation. See [docs/SECURITY.md 2026-06-26 Public Link Fallback Safety Boundary](../../SECURITY.md) and [docs/references/easydownload-transcription-migration.md](file:///d:/Github/FrameQ/docs/references/easydownload-transcription-migration.md) (Do not migrate list).
+- Locus public-link processing excludes CA installation, system proxy changes and elevation. See the [security policy](../SECURITY.md#2026-06-26-public-link-fallback-safety-boundary) and [transcription migration reference](easydownload-transcription-migration.md).
 - Even if a future use case is justified (for example, FrameQ hosting a self-signed mTLS service for an on-device AI component), the CA must be **per-user scoped** and never installed into `LocalMachine\ROOT`, `/Library/Keychains/System.keychain`, or the system-wide `/etc/ssl/certs` family. The MITM pattern is not the only pattern that touches CA libraries; per-user or per-app trust is materially safer.
-- The MITM proxy itself ([`server.go`](file:///d:/Github/FrameQ/lib-external/EasyDownload/internal/proxy/server.go) using `goproxy`) is out of scope. The FrameQ worker must not include or wrap a general-purpose CONNECT-decrypting proxy.
+- The MITM proxy in `internal/proxy/server.go` is outside the scope of the Locus worker.
 - Logs and history must never include the CA private key, the public CA certificate, system trust store paths, or admin elevation prompts. This extends the existing [docs/SECURITY.md](../SECURITY.md) "Logs and history" rules.
 - Distribution impact: a public installer that asks the user to install a system CA will be flagged by Windows SmartScreen, common EDR products, and some app store review pipelines. The FrameQ installer plan in [docs/design-docs/2026-06-17-installer-distribution-plan.md](../design-docs/2026-06-17-installer-distribution-plan.md) currently assumes no such prompt; reintroducing one would invalidate the installer trust model.
 
@@ -189,4 +185,4 @@ If a future FrameQ ExecPlan ever adds a narrow, non-MITM use of self-signed CAs,
 - `worker/frameq_worker/ca/elevate_windows.py` — UAC helper using `ctypes`.
 - `worker/frameq_worker/ca/elevate_darwin.py` — `osascript` helper.
 
-Until the [docs/SECURITY.md](../../SECURITY.md) boundary is amended for a specific named use case, none of these files should be added to the worker tree.
+These historical proposals are outside the worker’s [security boundary](../SECURITY.md).

@@ -1,11 +1,11 @@
-# FrameQ Client Design QA
+# Desktop design acceptance records
 
-final result: implemented; native acceptance remains partial
+These records cover the FrameQ and Locus builds identified below. Paths under `build/` and `work/` refer to evidence on the machine used for each run. Those directories are excluded from Git.
 
 ## Evidence and state
 
 - Visual references are the supplied screenshots and the approved final design image `exec-0223687d-5ddc-4377-9c99-f661d84011d0.png`, 1734x907 pixels.
-- The production Home capture is [home-production.png](build/ui-redesign/home-production.png). The recorded comparison artifact is [home-comparison.png](build/ui-redesign/home-comparison.png). These local evidence files are stored under the ignored `build/` directory.
+- The production Home capture is `build/ui-redesign/home-production.png`. The recorded comparison artifact is `build/ui-redesign/home-comparison.png`. These local evidence files are stored under the ignored `build/` directory.
 - Browser evidence uses the actual signed-out account and unavailable native services. Native Collection evidence uses the Windows application, its real local history, and committed metadata.
 - The implemented surfaces include Home, Notes, Collection, Artifacts, the account menu, the outer Collection manager, and Collection note details.
 
@@ -88,8 +88,8 @@ final result: implemented; native acceptance remains partial
   expanded/collapsed states and three viewports. Copy/save and the last AI row/actions remained
   reachable. Native wheel input supplied this evidence; direct scroll assignments were not used.
 - Numeric/input evidence is under ignored `build/ui-workspace-acceptance/`:
-  [layout/input results](build/ui-workspace-acceptance/unified-layout-results.json) and
-  [motion frames](build/ui-workspace-acceptance/unified-motion-frames.json).
+  layout/input results (`build/ui-workspace-acceptance/unified-layout-results.json`) and
+  motion frames (`build/ui-workspace-acceptance/unified-motion-frames.json`).
 - After explicit user authorization, the main agent inspected actual native screenshots in a
   normal and maximized Windows window, with the sidebar expanded/collapsed and AI pane
   expanded/collapsed. The shared title, divider, released local width, stationary toggle,
@@ -130,9 +130,9 @@ final result: implemented; native acceptance remains partial
   header/body grid transitions with intermediate widths and a stationary toggle. Expansion
   restored the adjusted width. Reduced motion produced exact zero-duration pane/toggle
   transitions and the correct endpoint on the first committed frame in both directions.
-- Evidence is [splitter results](build/ui-workspace-acceptance/splitter-results.json) and
-  [motion results](build/ui-workspace-acceptance/splitter-motion-results.json), with
-  [restored native state](build/ui-workspace-acceptance/splitter-restored-native.json).
+- Evidence is splitter results (`build/ui-workspace-acceptance/splitter-results.json`) and
+  motion results (`build/ui-workspace-acceptance/splitter-motion-results.json`), with
+  restored native state (`build/ui-workspace-acceptance/splitter-restored-native.json`).
   The final check found native DPR 1.75, touch simulation disabled, AI expanded, no editor,
   dialog, or drag state, audio paused at zero, and all four scroll owners at zero.
   The temporary process then closed, port 9334 was verified closed, and the executable
@@ -153,7 +153,7 @@ final result: implemented; native acceptance remains partial
 - The actual summary confirmation retained the LLM/Mermaid privacy disclosure, multiple-Credits
   guidance, and output language; Escape closed it without generation. A short real divider drag
   and one collapse/expand preserved actual business nodes, paused audio, target state, and balance.
-- [Native numeric/input evidence](build/ui-workspace-acceptance/workspace-copy-trim-results.json)
+- Native numeric/input evidence (`build/ui-workspace-acceptance/workspace-copy-trim-results.json`)
   records both absent rows and exact spacing. Final state had AI expanded, no textarea/editor,
   dialog, dirty notice, or generation, save disabled, audio paused at zero, and all scrolls zero.
   The temporary debugging process/port closed before the executable started normally.
@@ -173,7 +173,7 @@ final result: implemented; native acceptance remains partial
   or persisted edits, saving, stale candidates and cancellation retain their guards. Shared
   inert ownership supports overlapping dialog exits. Closing dialogs contain Escape and
   restore focus to a valid active origin. Regression checks cover these state boundaries.
-- [Scope and restoration manifest](build/ui-surface-acceptance/scope-limit-manifest.json)
+- Scope and restoration manifest (`build/ui-surface-acceptance/scope-limit-manifest.json`)
   records actual release WebView2 inspection using real stored notes and trusted input.
   The primary matrix contains 60 settings, 84 read-only dialog and 96 task-surface cases,
   totaling 240. These cover zh-CN, zh-TW and en-US at renderer CSS sizes 1734×907,
@@ -185,10 +185,10 @@ final result: implemented; native acceptance remains partial
   At DPR1.75 the authored 1px border resolves to 0.571429 CSS pixels.
 - The 240-case matrix ran with `index-BzY0Evyn.js` and `index-BpbwL3_c.css`. The surface
   unification build embedded `index-Cfe5bItx.js` and the identical CSS. That build's
-  [account evidence](build/ui-surface-acceptance/account-final.json) has 12 independently
+  account evidence (`build/ui-surface-acceptance/account-final.json`) has 12 independently
   opened three-language/four-size cases: real Tab/Shift+Tab loops, trusted Escape, origin
   focus restoration and background inert restoration all pass.
-  [Final representative evidence](build/ui-surface-acceptance/final-verify.json) covers
+  Final representative evidence (`build/ui-surface-acceptance/final-verify.json`) covers
   summary confirmation, long-title rename and history at native/narrow sizes, plus eight
   summary normal/fullscreen toolbar and wheel checks.
 - Real content comprised three notes, a 12,532-character/533-segment transcript, titles up
@@ -232,8 +232,8 @@ final result: implemented; native acceptance remains partial
   Lint, Node 51 / Python 1 script checks and the final Windows no-bundle build passed. The
   executable embeds `index-C7xJ9uFt.js` / `index-CzcoOzq5.css`. This CSS-only follow-up did not
   rerun the complete frontend, worker, server or Rust suites.
-- [Final native boundary evidence](build/ui-surface-acceptance/divider-after.json) and
-  [scope manifest](build/ui-surface-acceptance/divider-scope-manifest.json) record the final
+- Final native boundary evidence (`build/ui-surface-acceptance/divider-after.json`) and
+  scope manifest (`build/ui-surface-acceptance/divider-scope-manifest.json`) record the final
   `C7xJ9uFt` / `CzcoOzq5` release build: 60 three-language groups across the four CSS sizes,
   totaling 240 cases (228 dialogs/settings and 12 outer Collection membership cases), 75 real
   wheel checks and 303 initial/end-of-scroll readings. Empty bands with duplicate region
@@ -250,7 +250,7 @@ final result: implemented; native acceptance remains partial
   and save availability remained unchanged during reversible dialog checks. End state restored
   zh-CN, Home, expanded sidebar, original viewport/DPR, zero scroll/dialogs/inert/editors;
   the debugging process/port closed before the executable restarted normally.
-- [Production signed-out browser evidence](build/ui-surface-acceptance/divider-signed-out-browser.json)
+- Production signed-out browser evidence (`build/ui-surface-acceptance/divider-signed-out-browser.json`)
   records 12 actual three-language/four-CSS-viewport cases at DPR1 without an injected bridge.
   Keyboard loops, Escape, origin focus and inert restoration, contained geometry and no
   horizontal overflow passed. The real unavailable-native-service notice follows the account
