@@ -1152,6 +1152,10 @@
 
 ## 已完成
 
+- [x] 2026-11-30 00:30:15（北京时间）发布 Locus `v0.6.2` Windows x64 安装包。标签指向构建提交 `01e8194`，安装包共 128,066,337 字节。✅ 下载文件的 SHA-256 与 GitHub 附件记录一致，发布正文已与仓库说明逐段核对。[GitHub Release](https://github.com/jiabai/Locus-ts/releases/tag/v0.6.2) · [Windows 构建](https://github.com/jiabai/Locus-ts/actions/runs/46281324266) · [发布说明](docs/releases/v0.6.2.md)
+  - 安装程序和应用程序的版本均为 `0.6.2`。包内 Deno、FFmpeg、ffprobe 和 yt-dlp 均能启动，ONNX CPU 推理从包内加载七个原生模块。使用已有模型离线转写 12 秒 WAV，生成的 58 个字符与 Windows 参考文本一致。
+  - 本地 121 项脚本与契约测试全部通过。构建提交的 Script CI 和 Native ProcessSupervisor 均已通过。全新 Windows 系统的交互式安装流程尚待验证。
+
 - [x] 运行边界：登录受限、令牌失效、限流、并发与取消（2026-11-17）— ✅ 三平台失败码能到达用户界面，限流不再冒充「下载失败」或「内容不存在」。
   登录受限：`BILIBILI_LOGIN_REQUIRED`、`XHS_NOTE_BLOCKED`、`DOUYIN_ROUTER_DATA_*` 经 `VIDEO_DOWNLOAD_FAILED` 的 `CODE: 文案` 传到前端原因码，新增用例钉住平台码穿过媒体准备层；B 站与抖音文案明确「需要登录/会员、不支持登录态下载」。
   令牌失效：无 token、错 token、旧 token 的小红书链接实测都返回 `XHS_NOTE_NOT_FOUND`，新增 `video.xiaohongshu.notFound` 指引重新复制分享链接。

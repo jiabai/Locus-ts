@@ -17,6 +17,8 @@
 
 ## Progress
 
+- [x] 2026-11-30　发布 Windows x64 安装包 `v0.6.2`。已下载正式构建产物，核对 SHA-256 并验证包内依赖和离线转写。[发布说明](../../releases/v0.6.2.md)
+
 - [x] 2026-11-29　按 Locus Python 稳定版 `905ea5d` 修正三个平台的来源登记、短链展开、平台响应、媒体候选和字幕。七组 B 站输入在两边的来源登记与备用下载器中得到相同的视频 ID 和分集。另外直接比较了三个平台共六条输入的规范链接，结果全部相同。Worker 类型检查通过，完整 worker 测试 430/430，脚本与契约测试 121/121（含 Windows 发行 worker 组装启动），随包 Deno 2.9.1 的来源、会话和三平台定向测试 91/91。网络用例使用本机 HTTP，公网平台响应与 macOS 运行环境未复测。
 
 - [x] 2026-11-29：将 TypeScript worker 源码移到 `worker/`，同步本地构建、CI、契约测试、Rust 测试和开发文档。此处的较早记录使用执行时的源码路径。
@@ -220,6 +222,8 @@
 
 ## Decision Log
 
+- 2026-11-30　此次发布使用下一个补丁版本 `v0.6.2`。按用户要求，在 GitHub Actions 中手动选择 Windows x64 构建。媒体工具采用 Gyan 的 FFmpeg 9.1 Essentials 归档。
+
 - 2026-11-29　三平台自有解析与下载代码以 Locus 的 Python 实现（`905ea5d`）为基准。B 站、抖音的媒体地址遇到 HTTP 429 时继续尝试后续地址。小红书在字幕探测超时时继续处理视频。按用户确认，共用下载器保留 `2026.11.23`，小红书仅在同一候选流内续传，切换候选时从头下载。
 
 - 2026-11-29：仓库中的安装依赖与验证命令使用 `worker/`。桌面宿主从安装资源的 `resources/worker-ts/` 读取组装后的运行时。
@@ -317,6 +321,8 @@
 9. 将现有测试按可观察行为迁移；Python AST 或导入边界测试改为适用于 TypeScript 的等价边界检查。更新 `AGENTS.md`、`docs/ARCHITECTURE.md`、`docs/EXECUTION_GATES.md` 等实际受影响文档，完成下列验收后归档。
 
 ## Validation and Acceptance
+
+- 2026-11-30，Windows x64。Actions 从 `01e8194` 生成 128,066,337 字节的 NSIS 安装包。解包后的应用版本为 `0.6.2`，Deno 2.9.1、FFmpeg 和 ffprobe 9.1、yt-dlp 2026.11.23 均可启动。ONNX Runtime 1.29.0 的 CPU 推理从包内加载两个 ONNX 模块和五个 VC++ DLL。包内 worker 离线转写 12 秒语音，58 个字符与 Windows 参考文本逐字一致。全新 Windows 系统的交互式安装流程尚待验证。[构建记录](https://github.com/jiabai/Locus-ts/actions/runs/46281324266)
 
 - 2026-11-29，Windows x64。源码迁移到 `worker/` 后，worker 类型检查和 414 项测试、121 项脚本与契约测试、21 项桌面打包配置测试、8 项 Rust 网页测试均通过。脚本测试通过随包 Deno 启动组装后的 worker，并校验 Windows ONNX 运行库。
 
