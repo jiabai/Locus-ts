@@ -4,12 +4,13 @@
 // `play_addr.uri` 的播放地址。排序不看分辨率标签，只看声明大小——抖音的档位名
 // 并不可靠，大小才是实际拿得到的字节数。
 import {publicHeaders} from './transport.ts';
+import {pythonIntegerString} from '../python-integer.ts';
 import {DouyinFallbackError} from './types.ts';
 import type {DouyinHttpClient, DouyinStreamCandidate} from './types.ts';
 
 export const PLAY_QUALITIES: readonly string[] = ['1080p', '720p', '540p', '480p', '360p'];
 const QUALITY_RANK = new Map(PLAY_QUALITIES.map((quality, index) => [quality, index]));
-const CONTENT_RANGE_TOTAL_PATTERN = /\/(\d+)\s*$/u;
+const CONTENT_RANGE_TOTAL_PATTERN = /\/(\p{Decimal_Number}+)\s*$/u;
 
 /** `quote(uri, safe="")`：`encodeURIComponent` 额外放过 `!'()*`，逐字补编码。 */
 export function buildPlayUrl(uri: string, quality: string): string {
@@ -99,7 +100,6 @@ async function probePlayAddrCandidates(
   if (typeof uri !== 'string' || uri.trim() === '') return [];
 
   const candidates: DouyinStreamCandidate[] = [];
-  let sawRateLimit = false;
   for (const quality of PLAY_QUALITIES) {
     const probeUrl = buildPlayUrl(uri, quality);
     const probeHeaders = publicHeaders({Range: 'bytes=0-1'});
@@ -108,10 +108,6 @@ async function probePlayAddrCandidates(
       response = await httpClient.get(probeUrl, probeHeaders, timeoutSeconds);
     } catch {
       // 探测失败只说明这一档不可用，不影响其它档位。
-      continue;
-    }
-    if (response.status === 429) {
-      sawRateLimit = true;
       continue;
     }
     const sizeBytes = parseContentRangeTotal(headerOf(response.headers, 'Content-Range'));
@@ -125,12 +121,6 @@ async function probePlayAddrCandidates(
       sizeBytes,
       headers: publicHeaders(),
     });
-  }
-  if (candidates.length === 0 && sawRateLimit) {
-    throw new DouyinFallbackError(
-      'DOUYIN_RATE_LIMITED',
-      'Douyin rate limited the video stream probe.',
-    );
   }
   return candidates;
 }
@@ -146,14 +136,14 @@ function firstUrl(playAddr: Readonly<Record<string, unknown>>): string | null {
   return typeof url === 'string' && url !== '' ? url : null;
 }
 
-/** Python `a or b or c`：取第一个真值，全空时返回 null。 */
+/** Python 的 or 表达式在前面各项均为空值时返回最后一项。 */
 function pick(...values: unknown[]): unknown {
   for (const value of values) {
-    if (value !== null && value !== undefined && value !== false && value !== 0 && value !== '') {
-      return value;
-    }
+    if (Array.isArray(value) && value.length === 0) continue;
+    if (isPlainObject(value) && Object.keys(value).length === 0) continue;
+    if (value) return value;
   }
-  return null;
+  return values.at(-1);
 }
 
 function pythonStr(value: unknown): string {
@@ -173,10 +163,7 @@ function parsePythonInt(value: unknown): number | null {
   if (typeof value === 'boolean') return value ? 1 : 0;
   if (typeof value === 'bigint') return Number(value);
   if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!/^[+-]?\d+$/u.test(trimmed)) return null;
-    const parsed = Number.parseInt(trimmed, 10);
-    return Number.isSafeInteger(parsed) ? parsed : null;
+    return pythonIntegerString(value);
   }
   return null;
 }

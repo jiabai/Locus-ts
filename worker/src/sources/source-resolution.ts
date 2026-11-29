@@ -2,7 +2,6 @@
 //
 // 直连识别失败时按适配器集合解析短链（xhslink / b23.tv / v.douyin.com），
 // 适配器输出必须重过平台识别与平台校验，防止把解析结果当成可信来源。
-// 平台短链适配器属于下载器迁移块（需要各平台传输层），当前默认解析器只有直连。
 import {
   SourceIdentityError,
   extractUrlCandidates,

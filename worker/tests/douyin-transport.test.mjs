@@ -7,9 +7,8 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import {SafeDownloadError} from '../src/download-reliability.ts';
 import {downloadDouyinVideo} from '../src/sources/douyin/fallback.ts';
-import {FetchDouyinHttpClient} from '../src/sources/douyin/transport.ts';
+import {downloadOrderedCandidates, FetchDouyinHttpClient} from '../src/sources/douyin/transport.ts';
 
 const AWEME_ID = '7524373044106677544';
 const PAYLOAD = Buffer.from('0123456789');
@@ -37,12 +36,13 @@ function sharePageHtml(video) {
   })};</script></html>`;
 }
 
-async function startServer(probeStatuses) {
-  const seen = {cookies: [], ranges: [], probeRanges: []};
+async function startServer(probeStatuses, shareStatus = 200) {
+  const seen = {cookies: [], ranges: [], probeRanges: [], shareRequests: 0, limitedRequests: 0};
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
     if (url.pathname.startsWith('/share/video/')) {
-      response.writeHead(200, {
+      seen.shareRequests += 1;
+      response.writeHead(shareStatus, {
         'Content-Type': 'text/html',
         'Set-Cookie': 'ttwid=abc123; Path=/; HttpOnly',
       });
@@ -50,6 +50,11 @@ async function startServer(probeStatuses) {
         ? {play_addr: {uri: 'test-video'}}
         : declaredVideo(`http://127.0.0.1:${server.address().port}/media.mp4`);
       response.end(sharePageHtml(video));
+      return;
+    }
+    if (url.pathname === '/limited') {
+      seen.limitedRequests += 1;
+      response.writeHead(429).end();
       return;
     }
     if (url.pathname === '/aweme/v1/play/' && probeStatuses) {
@@ -146,7 +151,7 @@ test('downloadToPath resumes from an existing part file with a range request', a
   }
 });
 
-test('a stalled stream keeps the partial file and reports DOWNLOAD_STALLED', async () => {
+test('a socket read timeout discards the incomplete media candidate', async () => {
   const server = createServer((request, response) => {
     response.writeHead(200, {'Content-Type': 'video/mp4', 'Content-Length': '10'});
     response.write('0123');
@@ -160,14 +165,14 @@ test('a stalled stream keeps the partial file and reports DOWNLOAD_STALLED', asy
       new FetchDouyinHttpClient().downloadToPath(
         `http://127.0.0.1:${server.address().port}/media.mp4`,
         destination,
-        {noProgressTimeoutSeconds: 0.2, timeoutSeconds: 0.2},
+        {noProgressTimeoutSeconds: 5, timeoutSeconds: 0.2},
       ),
       (error) => {
-        assert.equal(error.code, 'DOWNLOAD_STALLED');
+        assert.equal(error.code, 'DOUYIN_STREAM_DOWNLOAD_FAILED');
         return true;
       },
     );
-    assert.deepEqual(await readFile(`${destination}.part`), Buffer.from('0123'));
+    await assert.rejects(readFile(`${destination}.part`), {code: 'ENOENT'});
   } finally {
     server.closeAllConnections();
     server.close();
@@ -175,42 +180,56 @@ test('a stalled stream keeps the partial file and reports DOWNLOAD_STALLED', asy
   }
 });
 
-test('a 429 share page reports DOUYIN_RATE_LIMITED after the retries', async () => {
-  // 分享页地址是固定主机，测试直接注入客户端，避免把限流用例变成公网请求。
-  let attempts = 0;
-  const client = {
-    async get() {
-      attempts += 1;
-      return {status: 429, headers: {}, body: new Uint8Array(0),
-        url: `https://www.iesdouyin.com/share/video/${AWEME_ID}/`};
-    },
-    async downloadToPath() {
-      throw new Error('the share page never produced a media URL');
-    },
-  };
+test('a share page can download longer than the socket timeout while data keeps arriving', async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, {'Content-Type': 'text/html'});
+    response.write('1');
+    let count = 1;
+    const timer = setInterval(() => {
+      count += 1;
+      if (count === 7) response.end(String(count));
+      else response.write(String(count));
+    }, 100);
+    response.on('close', () => clearInterval(timer));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const client = new FetchDouyinHttpClient();
+    const page = await client.get(`http://127.0.0.1:${server.address().port}/`, {}, 0.4);
+    assert.equal(new TextDecoder().decode(page.body), '1234567');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('a 429 share page reports DOUYIN_SHARE_PAGE_UNAVAILABLE after three requests', async () => {
+  const {server, seen, port} = await startServer(undefined, 429);
   const root = await mkdtemp(path.join(tmpdir(), 'locus-douyin-limit-'));
   try {
     await assert.rejects(
       downloadDouyinVideo(
         `https://www.iesdouyin.com/share/video/${AWEME_ID}/`,
         root,
-        {httpClient: client, sleeper: async () => {}, random: () => 0},
+        {httpClient: new LocalShareClient(port), sleeper: async () => {}},
       ),
       (error) => {
-        assert.equal(error.code, 'DOUYIN_RATE_LIMITED');
+        assert.equal(error.code, 'DOUYIN_SHARE_PAGE_UNAVAILABLE');
         return true;
       },
     );
-    assert.equal(attempts, 3);
+    assert.equal(seen.shareRequests, 3);
   } finally {
+    server.closeAllConnections();
+    server.close();
     await rm(root, {recursive: true, force: true});
   }
 });
 
 for (const [label, probeStatuses, errorCode] of [
   ['all probes rate limited',
-    {'1080p': 429, '720p': 429, '540p': 429, '480p': 429, '360p': 429}, 'DOUYIN_RATE_LIMITED'],
-  ['one probe rate limited, all others missing', {'1080p': 429}, 'DOUYIN_RATE_LIMITED'],
+    {'1080p': 429, '720p': 429, '540p': 429, '480p': 429, '360p': 429}, 'DOUYIN_NO_PLAYABLE_STREAM'],
+  ['one probe rate limited, all others missing', {'1080p': 429}, 'DOUYIN_NO_PLAYABLE_STREAM'],
   ['all probes missing', {}, 'DOUYIN_NO_PLAYABLE_STREAM'],
   ['playable stream after a rate limited probe', {'1080p': 429, '720p': 206}, null],
 ]) {
@@ -236,31 +255,27 @@ for (const [label, probeStatuses, errorCode] of [
   });
 }
 
-test('a 429 media stream reports DOUYIN_RATE_LIMITED instead of a generic failure', async () => {
-  const client = {
-    async get() {
-      return {status: 200, headers: {}, url: '',
-        body: Buffer.from(sharePageHtml(declaredVideo('https://cdn.example/media.mp4')))};
-    },
-    async downloadToPath() {
-      throw new SafeDownloadError('DOWNLOAD_RATE_LIMITED',
-        'Download was rate limited by the server.');
-    },
-  };
+test('a 429 media stream fails one candidate and permits the next candidate', async () => {
+  const {server, seen, port} = await startServer();
+  const base = `http://127.0.0.1:${port}`;
+  const client = new FetchDouyinHttpClient();
+  const limited = {quality: '1080p', sizeBytes: 30, url: base + '/limited', headers: {}};
+  const playable = {quality: '720p', sizeBytes: PAYLOAD.length, url: base + '/media.mp4', headers: {}};
   const root = await mkdtemp(path.join(tmpdir(), 'locus-douyin-media-limit-'));
   try {
     await assert.rejects(
-      downloadDouyinVideo(
-        `https://www.iesdouyin.com/share/video/${AWEME_ID}/`,
-        root,
-        {httpClient: client, sleeper: async () => {}, random: () => 0},
-      ),
-      (error) => {
-        assert.equal(error.code, 'DOUYIN_RATE_LIMITED');
-        return true;
-      },
+      downloadOrderedCandidates(AWEME_ID, [limited], root, client),
+      {code: 'DOUYIN_STREAM_DOWNLOAD_FAILED'},
     );
+    const retries = [];
+    const result = await downloadOrderedCandidates(AWEME_ID, [limited, playable], root, client, 1,
+      (index, total) => retries.push([index, total]));
+    assert.deepEqual(await readFile(result), PAYLOAD);
+    assert.equal(seen.limitedRequests, 2);
+    assert.deepEqual(retries, [[0, 2]]);
   } finally {
+    server.closeAllConnections();
+    server.close();
     await rm(root, {recursive: true, force: true});
   }
 });

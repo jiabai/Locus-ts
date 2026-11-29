@@ -1,11 +1,10 @@
 // 抖音传输层：对齐 `worker/worker_core/douyin/transport.py`。
 //
-// 两条路径共用同一个客户端实例：分享页与播放地址的 GET 走 Cookie 记忆，
-// 媒体流走带续传的流式落盘。Python 用 `urllib` + `CookieJar`；这里用 `fetch`，
-// Cookie 只按主机名存取（不区分 path/过期），差异仅影响跨路径同名的罕见情形，
-// 不改变解析与失败语义。
+// 分享页、清晰度探测和媒体下载共用 HTTP 会话。
 import {mkdir, rm, stat} from 'node:fs/promises';
 import path from 'node:path';
+import {readMediaChunks, readResponseBytes, socketTimeout} from '../http-response.ts';
+import {createSessionFetch} from '../session-fetch.ts';
 
 import {
   RESUMABLE_DOWNLOAD_ERROR_CODES,
@@ -94,14 +93,6 @@ export async function downloadOrderedCandidates(
         });
         return outputPath;
       } catch (error) {
-        // 限流对所有候选地址一视同仁，换一个地址也没有意义。
-        if (error instanceof SafeDownloadError && error.code === 'DOWNLOAD_RATE_LIMITED') {
-          await rm(partPath, {force: true});
-          throw new DouyinFallbackError(
-            'DOUYIN_RATE_LIMITED',
-            'Douyin rate limited the media stream download.',
-          );
-        }
         if (attempt === 1 && error instanceof SafeDownloadError
           && RESUMABLE_DOWNLOAD_ERROR_CODES.has(error.code)) {
           continue;
@@ -122,37 +113,35 @@ export async function downloadOrderedCandidates(
   );
 }
 
-/** `fetch` 实现：跟随重定向，保留最终 URL，按主机记忆 Cookie。 */
 export class FetchDouyinHttpClient implements DouyinHttpClient {
-  readonly #cookies = new Map<string, Map<string, string>>();
+  readonly #fetch = createSessionFetch();
 
   async get(
     url: string,
     headers: Readonly<Record<string, string>> = {},
     timeoutSeconds = 10,
   ): Promise<HttpResponse> {
-    let response: Response;
+    const socket = socketTimeout(timeoutSeconds);
     try {
-      response = await fetch(url, {
-        method: 'GET',
-        headers: this.#requestHeaders(url, headers),
-        redirect: 'follow',
-        signal: AbortSignal.timeout(timeoutSeconds * 1000),
-      });
-    } catch {
-      throw new DouyinFallbackError(
-        'DOUYIN_SHARE_PAGE_UNAVAILABLE',
-        'Douyin public share page request failed.',
-      );
+      let response: Response;
+      try {
+        response = await this.#fetch(url, {headers, signal: socket.signal});
+      } catch {
+        throw new DouyinFallbackError(
+          'DOUYIN_SHARE_PAGE_UNAVAILABLE',
+          'Douyin public share page request failed.',
+        );
+      }
+      socket.pause();
+      return {
+        status: response.status,
+        headers: recordHeaders(response.headers),
+        body: await readResponseBytes(response, socket),
+        url: response.url,
+      };
+    } finally {
+      socket.close();
     }
-    this.#rememberCookies(response);
-    const body = new Uint8Array(await response.arrayBuffer());
-    return {
-      status: response.status,
-      headers: recordHeaders(response.headers),
-      body,
-      url: response.url,
-    };
   }
 
   async downloadToPath(
@@ -164,46 +153,24 @@ export class FetchDouyinHttpClient implements DouyinHttpClient {
     const noProgressSeconds = options.noProgressTimeoutSeconds ?? DOUYIN_NO_PROGRESS_TIMEOUT_SECONDS;
     const resumeFromBytes = options.resumeFromBytes ?? 0;
     const totalBytes = options.totalBytes ?? null;
-    const requestHeaders: Record<string, string> = {
-      ...this.#requestHeaders(url, options.headers ?? {}),
-    };
+    const requestHeaders: Record<string, string> = {...options.headers};
     if (resumeFromBytes > 0) requestHeaders.Range = `bytes=${resumeFromBytes}-`;
 
-    const controller = new AbortController();
-    let aborted = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const arm = (seconds: number): void => {
-      if (timer !== undefined) clearTimeout(timer);
-      timer = setTimeout(() => {
-        aborted = true;
-        controller.abort();
-      }, seconds * 1000);
-    };
-
+    const socket = socketTimeout(timeoutSeconds);
     try {
-      arm(timeoutSeconds);
-      const response = await fetch(url, {
-        method: 'GET',
+      const response = await this.#fetch(url, {
         headers: requestHeaders,
-        redirect: 'follow',
-        signal: controller.signal,
+        signal: socket.signal,
       });
-      this.#rememberCookies(response);
+      socket.pause();
       const metadata: HttpDownloadResponse = {
         status: response.status,
         headers: recordHeaders(response.headers),
         body: new Uint8Array(0),
         url: response.url,
       };
-      const chunks = this.#streamChunks(
-        response,
-        resumeFromBytes,
-        totalBytes,
-        noProgressSeconds,
-        arm,
-        () => aborted,
-        options.onProgress,
-      );
+      const chunks = readMediaChunks(response, socket, DOUYIN_DOWNLOAD_CHUNK_BYTES,
+        resumeFromBytes, totalBytes, options.onProgress);
       return await writeHttpStreamAtomically(metadata, chunks, destination, {
         noProgressTimeoutSeconds: noProgressSeconds,
         ...(resumeFromBytes > 0 ? {resumeFromBytes} : {}),
@@ -215,83 +182,9 @@ export class FetchDouyinHttpClient implements DouyinHttpClient {
         'Douyin media stream request failed.',
       );
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      socket.close();
     }
   }
-
-  async *#streamChunks(
-    response: Response,
-    resumeFromBytes: number,
-    totalBytes: number | null,
-    noProgressSeconds: number,
-    arm: (seconds: number) => void,
-    wasAborted: () => boolean,
-    onProgress?: (downloadedBytes: number, totalBytes: number) => void,
-  ): AsyncGenerator<Uint8Array> {
-    let emitted = resumeFromBytes;
-    const reader = response.body?.getReader();
-    if (reader === undefined) return;
-    arm(noProgressSeconds);
-    for (;;) {
-      let chunk: {readonly done: boolean; readonly value?: Uint8Array};
-      try {
-        chunk = await reader.read();
-      } catch (error) {
-        // 看门狗掐断时按可续传的停滞处理，保住已写入的部分文件。
-        if (wasAborted()) {
-          throw new SafeDownloadError('DOWNLOAD_STALLED',
-            'Download made no progress before the timeout.');
-        }
-        throw error;
-      }
-      if (chunk.done) return;
-      const value = chunk.value;
-      if (value === undefined || value.length === 0) continue;
-      arm(noProgressSeconds);
-      emitted += value.length;
-      onProgress?.(emitted, totalBytes ?? emitted);
-      yield value;
-    }
-  }
-
-  #requestHeaders(
-    url: string,
-    headers: Readonly<Record<string, string>>,
-  ): Record<string, string> {
-    const result = {...headers};
-    const cookies = this.#cookies.get(hostnameOf(url));
-    if (cookies !== undefined && cookies.size > 0) {
-      result.Cookie = [...cookies.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
-    }
-    return result;
-  }
-
-  #rememberCookies(response: Response): void {
-    const setCookies = readSetCookies(response.headers);
-    if (setCookies.length === 0) return;
-    const host = hostnameOf(response.url);
-    if (host === '') return;
-    let jar = this.#cookies.get(host);
-    if (jar === undefined) {
-      jar = new Map();
-      this.#cookies.set(host, jar);
-    }
-    for (const value of setCookies) {
-      const pair = value.split(';', 1)[0];
-      const separator = pair.indexOf('=');
-      if (separator <= 0) continue;
-      jar.set(pair.slice(0, separator).trim(), pair.slice(separator + 1).trim());
-    }
-  }
-}
-
-function readSetCookies(headers: Headers): string[] {
-  const withGetSetCookie = headers as Headers & {getSetCookie?: () => string[]};
-  if (typeof withGetSetCookie.getSetCookie === 'function') {
-    return withGetSetCookie.getSetCookie();
-  }
-  const single = headers.get('set-cookie');
-  return single === null ? [] : [single];
 }
 
 /** 响应头转普通对象；同名多值用 `, ` 合并，取头时仍大小写不敏感。 */
@@ -302,12 +195,4 @@ export function recordHeaders(headers: Headers): Record<string, string> {
     record[key] = existing === null ? value : `${existing}, ${value}`;
   });
   return record;
-}
-
-function hostnameOf(url: string): string {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return '';
-  }
 }

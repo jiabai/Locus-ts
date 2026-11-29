@@ -3,14 +3,16 @@
 // 先认纯 BV/av 号，再从文本里挑 B 站链接；`b23.tv` 短链最多展开 5 层，
 // http 失败还会换 https 再试一次。番剧、影视与课程入口明确拒绝——
 // 那些内容需要登录或付费，不在本工具的公开视频范围内。
-import {decodeResponseBody, header, pageHeaders} from './transport.ts';
+import {pythonIntegerString} from '../python-integer.ts';
+import {queryFirstValue, rebuildUrl, resolveLocation, splitUrl, urlparsePath} from '../platform-url.ts';
+import {decodeResponseBody, header, isBilibiliRequestError, pageHeaders} from './transport.ts';
 import {BilibiliFallbackError} from './types.ts';
 import type {BilibiliParseResult, BilibiliRequestClient} from './types.ts';
 
 const BILIBILI_URL_PATTERN = /https?:\/\/[^\s"'<>]+/giu;
 const BILIBILI_BVID_PATTERN = /^BV[0-9A-Za-z]{10,}$/iu;
 const BILIBILI_AVID_PATTERN = /^av(\d+)$/iu;
-const BILIBILI_SHORT_HOSTS: ReadonlySet<string> = new Set(['b23.tv', 'www.b23.tv']);
+export const BILIBILI_SHORT_HOSTS: ReadonlySet<string> = new Set(['b23.tv', 'www.b23.tv']);
 export const BILIBILI_MAX_REDIRECT_DEPTH = 5;
 const TRAILING_PUNCTUATION: ReadonlySet<string> = new Set([
   ' ', '\t', '\r', '\n', '"', "'", '<', '>', '[', ']', '{', '}', '(',
@@ -80,27 +82,23 @@ async function parseBilibiliUrlCandidate(
 /** 返回 null 表示这是短链，需要先展开；不是短链也不是普通视频时抛错。 */
 export function parseBilibiliVideoUrl(rawUrl: string): BilibiliParseResult | null {
   const trimmed = stripWrappingChars(rawUrl.trim());
-  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/u.exec(trimmed)?.[1]?.toLowerCase();
-  if (scheme !== 'http' && scheme !== 'https') {
+  const parsed = splitUrl(trimmed);
+  if (parsed.scheme !== 'http' && parsed.scheme !== 'https') {
     throw new BilibiliFallbackError(
       'BILIBILI_ID_PARSE_FAILED',
       'Bilibili URL must use http or https.',
     );
   }
 
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new BilibiliFallbackError('BILIBILI_ID_PARSE_FAILED', 'Unsupported Bilibili host.');
-  }
-  const host = parsed.hostname.toLowerCase().replace(/\.+$/u, '');
+  const host = (parsed.hostname ?? '').toLowerCase().replace(/\.+$/u, '');
   if (isBilibiliShortHost(host)) return null;
   if (!isBilibiliHost(host)) {
     throw new BilibiliFallbackError('BILIBILI_ID_PARSE_FAILED', 'Unsupported Bilibili host.');
   }
 
-  const loweredPath = parsed.pathname.toLowerCase();
+  // urlparse 将最后一段的路径参数单独保存，并保留路径中的点段。
+  const path = urlparsePath(parsed.path);
+  const loweredPath = path.toLowerCase();
   for (const prefix of ['/bangumi/', '/movie/', '/cheese/', '/festival/']) {
     if (loweredPath.startsWith(prefix)) {
       throw new BilibiliFallbackError(
@@ -110,7 +108,7 @@ export function parseBilibiliVideoUrl(rawUrl: string): BilibiliParseResult | nul
     }
   }
 
-  const segments = parsed.pathname.split('/').filter((segment) => segment !== '');
+  const segments = path.split('/').filter((segment) => segment !== '');
   if (segments.length < 2 || segments[0].toLowerCase() !== 'video') {
     throw new BilibiliFallbackError(
       'BILIBILI_ID_PARSE_FAILED',
@@ -125,13 +123,13 @@ export function parseBilibiliVideoUrl(rawUrl: string): BilibiliParseResult | nul
     );
   }
 
-  const partValue = parsed.searchParams.getAll('p')[0];
-  const partIndex = parsePartIndex(partValue === undefined || partValue === '' ? '1' : partValue);
+  const partValue = queryFirstValue(parsed.query, 'p');
+  const partIndex = parsePartIndex(partValue);
   return {
     videoId: direct.videoId,
     idKind: direct.idKind,
     partIndex,
-    fullUrl: parsed.href,
+    fullUrl: rebuildUrl(parsed),
   };
 }
 
@@ -144,12 +142,11 @@ async function resolveShortLink(
   shortUrl: string,
   httpClient: BilibiliRequestClient,
 ): Promise<string> {
-  let lastError: unknown = null;
   for (const attemptUrl of shortLinkAttempts(shortUrl)) {
     try {
       return await resolveShortLinkOnce(attemptUrl, httpClient);
     } catch (error) {
-      lastError = error;
+      if (!isBilibiliRequestError(error)) throw error;
     }
   }
   throw new BilibiliFallbackError(
@@ -164,23 +161,15 @@ async function resolveShortLinkOnce(
 ): Promise<string> {
   const response = await httpClient.get(shortUrl, pageHeaders(), 10);
   const location = header(response.headers, 'Location');
-  if (response.status >= 300 && response.status < 400 && location !== null) {
-    return new URL(location.trim(), response.url === '' ? shortUrl : response.url).href;
+  if (response.status >= 300 && response.status < 400 && location) {
+    return resolveLocation(response.url || shortUrl, location);
   }
 
-  try {
-    if (parseBilibiliVideoUrl(response.url) !== null) return response.url;
-  } catch {
-    // 最终 URL 不是普通视频时继续看正文里的链接。
-  }
+  if (parseBilibiliVideoUrl(response.url) !== null) return response.url;
 
   const body = decodeResponseBody(response, 256 * 1024);
   for (const embeddedUrl of extractBilibiliUrls(body)) {
-    try {
-      if (parseBilibiliVideoUrl(embeddedUrl) !== null) return embeddedUrl;
-    } catch {
-      continue;
-    }
+    if (parseBilibiliVideoUrl(embeddedUrl) !== null) return embeddedUrl;
   }
   throw new BilibiliFallbackError(
     'BILIBILI_SHORT_LINK_RESOLVE_FAILED',
@@ -199,18 +188,10 @@ export function extractBilibiliUrls(rawInput: string): string[] {
 }
 
 function shortLinkAttempts(shortUrl: string): string[] {
-  const attempts = [shortUrl];
-  try {
-    const parsed = new URL(shortUrl);
-    if (parsed.protocol.toLowerCase() === 'http:') {
-      const secure = new URL(shortUrl);
-      secure.protocol = 'https:';
-      if (!attempts.includes(secure.href)) attempts.push(secure.href);
-    }
-  } catch {
-    // 解析不了就只试原样一次，失败由调用方映射成短链错误。
-  }
-  return attempts;
+  const parsed = splitUrl(shortUrl);
+  return parsed.scheme === 'http'
+    ? [shortUrl, rebuildUrl({...parsed, scheme: 'https'})]
+    : [shortUrl];
 }
 
 function isBilibiliShortLink(url: string): boolean {
@@ -259,10 +240,6 @@ function parsePythonInt(value: unknown): number | null {
     return Number.isFinite(value) ? Math.trunc(value) : null;
   }
   if (typeof value === 'boolean') return value ? 1 : 0;
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!/^[+-]?\d+$/u.test(trimmed)) return null;
-    return Number.parseInt(trimmed, 10);
-  }
+  if (typeof value === 'string') return pythonIntegerString(value);
   return null;
 }

@@ -17,7 +17,9 @@ import {
   parseViewResponse,
   selectDashStreamPair,
 } from '../src/sources/bilibili/playback.ts';
-import {BILIBILI_MAX_REDIRECT_DEPTH, parseBilibiliInput} from '../src/sources/bilibili/source.ts';
+import {
+  BILIBILI_MAX_REDIRECT_DEPTH, parseBilibiliInput, parseBilibiliVideoUrl,
+} from '../src/sources/bilibili/source.ts';
 import {
   apiHeaders, BILIBILI_DESKTOP_USER_AGENT, BILIBILI_DOWNLOAD_CHUNK_BYTES,
   BILIBILI_MAX_RESPONSE_BYTES, BILIBILI_MAX_STREAM_BYTES, BILIBILI_NO_PROGRESS_TIMEOUT_SECONDS,
@@ -334,28 +336,34 @@ async function leftovers(root) {
   return names.filter((name) => name.endsWith('.m4s') || name.endsWith('.part')).sort();
 }
 
-test('a rate limited Bilibili response reports BILIBILI_RATE_LIMITED', () => {
-  // HTTP 429 与风控码 -412 都是「稍后重试」，不能冒充「内容不存在」。
-  assert.throws(
-    () => parseViewResponse({status: 429, headers: {}, body: new Uint8Array(0), url: ''}),
-    (error) => error instanceof BilibiliFallbackError && error.code === 'BILIBILI_RATE_LIMITED',
-  );
-  const payload = Buffer.from(JSON.stringify({code: -412, message: '请求被拦截'}));
-  assert.throws(
-    () => parseViewResponse({status: 200, headers: {}, body: payload, url: ''}),
-    (error) => error instanceof BilibiliFallbackError && error.code === 'BILIBILI_RATE_LIMITED',
-  );
+test('Bilibili download selects the first nonempty p using decimal integer rules', () => {
+  const url = 'https://www.bilibili.com/video/BV1xx411c7mD';
+  for (const [query, index] of [
+    ['p=&p=2', 1], ['p=%2B2', 1], ['p=1_0', 9], ['p=２', 1],
+    ['p=abc&p=2', 0], ['p=0', 0],
+  ]) {
+    assert.equal(parseBilibiliVideoUrl(`${url}?${query}`).partIndex, index, query);
+  }
 });
 
-test('a rate limited Bilibili stream does not fall through to DASH download failure', async () => {
-  const client = {
-    async downloadToPath() {
-      throw new SafeDownloadError('DOWNLOAD_RATE_LIMITED', 'Unexpected HTTP status: 429');
-    },
-  };
-  await assert.rejects(
-    downloadFirstAvailableUrl(['https://cdn.example/a.m4s', 'https://cdn.example/b.m4s'],
-      path.join(tmpdir(), 'unused.m4s'), client),
-    (error) => error instanceof BilibiliFallbackError && error.code === 'BILIBILI_RATE_LIMITED',
-  );
+test('Bilibili selects the video ID in the original URL path', () => {
+  const base = 'https://www.bilibili.com/video/BV1xx411c7mD';
+  for (const suffix of ['/../av170001', '/%2e%2e/av170001', ';parameter']) {
+    const url = base + suffix;
+    assert.equal(parseBilibiliVideoUrl(url).videoId, 'BV1xx411c7mD');
+    assert.equal(parseBilibiliVideoUrl(url).fullUrl, url);
+  }
+});
+
+test('API errors retain the code of the Bilibili operation that failed', () => {
+  for (const [parse, expected] of [
+    [parseViewResponse, 'BILIBILI_VIDEO_INFO_UNAVAILABLE'],
+    [parsePlayurlResponse, 'BILIBILI_NO_PLAYABLE_STREAM'],
+  ]) {
+    for (const [status, payload] of [[429, {}], [200, {code: -412}], [200, {code: -509}]]) {
+      assert.throws(() => parse({
+        status, headers: {}, body: Buffer.from(JSON.stringify(payload)), url: '',
+      }), (error) => error instanceof BilibiliFallbackError && error.code === expected);
+    }
+  }
 });

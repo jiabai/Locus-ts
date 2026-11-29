@@ -3,9 +3,9 @@
 // 字幕信息藏在 `video.mediaV2` 这个 JSON 字符串里，按固定语言优先序挑第一条可用轨；
 // 只接受小红书自家 CDN 的 https 地址，避免把笔记里的任意 URL 变成下载目标。
 import {stripPythonSpace} from '../../protocol/process-request.ts';
-import {asMapping} from './page.ts';
+import {asMapping, parseNoteJson} from './page.ts';
 import type {XiaohongshuSubtitleTrack} from './types.ts';
-import {splitUrl} from './url.ts';
+import {splitUrl} from '../platform-url.ts';
 
 export const PREFERRED_SUBTITLE_GROUPS: readonly string[] = [
   'source',
@@ -61,7 +61,11 @@ export function selectPreferredSubtitleTrack(
 
   let mediaV2: unknown;
   try {
-    mediaV2 = JSON.parse(rawMediaV2);
+    mediaV2 = parseNoteJson(rawMediaV2, (key, value, source) => {
+      // Python 仅对整数 0 推断扩展名。保留 0.0、0e0 的拼写以便跳过该轨道。
+      if (key === 'format' && value === 0 && source && /[.eE]/u.test(source)) return source;
+      return value;
+    });
   } catch {
     return null;
   }

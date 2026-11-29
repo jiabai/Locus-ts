@@ -108,7 +108,7 @@ export function extractInitialState(body: string): Record<string, unknown> {
   const jsonText = jsToJson(extractBracedObject(body, jsonStart));
   let state: unknown;
   try {
-    state = JSON.parse(jsonText);
+    state = parseNoteJson(jsonText);
   } catch {
     throw new XiaohongshuFallbackError(
       'XHS_INITIAL_STATE_MALFORMED',
@@ -122,6 +122,33 @@ export function extractInitialState(body: string): Record<string, unknown> {
     );
   }
   return state;
+}
+
+/** 小红书页面与 mediaV2 使用 Python json.loads 接受的三个非有限数字。 */
+export function parseNoteJson(
+  text: string,
+  revive?: (key: string, value: unknown, source?: string) => unknown,
+): unknown {
+  if (!text.includes('NaN') && !text.includes('Infinity')) {
+    if (!revive) return JSON.parse(text);
+    return JSON.parse(text, (key: string, value: unknown, context?: {source?: string}) =>
+      revive(key, value, context?.source));
+  }
+  // JSON.parse 会把超大指数读成 Infinity。用不同的字符串拼写区分 NaN 与原始文本 "NaN"。
+  const normalized = text.replace(
+    /"(?:\\[\s\S]|[^"\\])*"|(?<=^|[:,\[\t\n\r ])(?:-?Infinity|NaN)(?=[\t\n\r ]*(?:[,}\]]|$))/gu,
+    (token) => {
+      if (token === '"NaN"') return '"\\u004eaN"';
+      if (token === 'NaN') return '"NaN"';
+      if (token === 'Infinity') return '1e999';
+      if (token === '-Infinity') return '-1e999';
+      return token;
+    },
+  );
+  return JSON.parse(normalized, (key: string, value: unknown, context?: {source?: string}) => {
+    const numberOrValue = context?.source === '"NaN"' ? Number.NaN : value;
+    return revive ? revive(key, numberOrValue, context?.source) : numberOrValue;
+  });
 }
 
 export function extractBracedObject(text: string, startIndex: number): string {

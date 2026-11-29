@@ -116,6 +116,20 @@ test('empty input is rejected with the direct parser error message', () => {
   assert.throws(() => identifySource('   '), /Source URL cannot be empty/u);
 });
 
+test('registration preserves the Python part number used by the platform downloader', () => {
+  const base = 'https://www.bilibili.com/video/BV1Aa411c7mD';
+  for (const [query, part] of [
+    ['p=&p=2', 2], ['p=%2B2', 2], ['p=abc', 1], ['p=1_0', 10],
+    ['p=２', 2], [`p=3${'&a'.repeat(512)}`, 3],
+  ]) {
+    assert.equal(identifySource(`${base}?${query}`).effectivePart, part, query);
+  }
+  assert.equal(identifySource(`${base}/../av170001`).stableId, 'BV1Aa411c7mD');
+  assert.equal(identifySource(`https://www.xiaohongshu.com/explore/${XHS_NOTE_ID};from=share`).stableId, XHS_NOTE_ID);
+  const id = '7653372612151692594';
+  assert.equal(identifySource(`https://www.douyin.com/discover?${'a=1&'.repeat(512)}modal_id=${id}`).stableId, id);
+});
+
 test('manifest roundtrip validates structure, version and recomputed identity', () => {
   const identity = identifySource('https://www.bilibili.com/video/BV1Aa411c7mD?p=2');
   assert.equal(sourceIdentityFromManifest(sourceIdentityToManifestDict(identity))?.canonicalUrl,

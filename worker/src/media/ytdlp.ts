@@ -6,6 +6,7 @@
 // 系统 Python 的模块实现。
 import {parseQsl, splitUrl} from '../web/web-page-contract.ts';
 import {stripPythonSpace} from '../protocol/process-request.ts';
+import {extractAwemeId} from '../sources/douyin/source.ts';
 import type {CommandResult} from './command.ts';
 import {structuredErrorCode} from './command.ts';
 
@@ -48,12 +49,6 @@ const YOUTUBE_MEDIA_URL_PATTERN =
 const YOUTUBE_COOKIE_HINT_PATTERN =
   /\s*(?:use|using|try|pass)?\s*--cookies(?:-from-browser)?[^.\n]*(?:\.|$)/giu;
 const PYTHON_WHITESPACE_RUN = /[\u0009-\u000d\u001c-\u001f\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/gu;
-const AWEME_ID_PATTERNS: readonly RegExp[] = [
-  /[?&](?:modal_id|aweme_id)=(\d+)(?:[&#]|$)/u,
-  /(?:^|\/)(?:video|note)\/(\d+)(?:[/?#]|$)/u,
-  /(?:^|\/)share\/slides\/(\d+)(?:[/?#]|$)/u,
-  /[?&]aweme_id=(\d+)(?:[&#]|$)/u,
-];
 
 const DOUYIN_FALLBACK_MARKERS: readonly string[] = [
   'expecting value',
@@ -224,11 +219,7 @@ export function buildYtdlpCommand(options: BuildYtdlpCommandOptions): string[] {
 }
 
 export function extractDouyinVideoId(url: string): string | null {
-  for (const pattern of AWEME_ID_PATTERNS) {
-    const match = pattern.exec(url);
-    if (match) return match[1];
-  }
-  return null;
+  return extractAwemeId(url);
 }
 
 export function extractXiaohongshuNoteId(source: string): string | null {

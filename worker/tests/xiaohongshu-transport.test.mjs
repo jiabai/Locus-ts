@@ -10,10 +10,11 @@ import {fileURLToPath} from 'node:url';
 import {gzipSync} from 'node:zlib';
 
 import {SafeDownloadError, header} from '../src/download-reliability.ts';
-import {downloadXiaohongshuVideo} from '../src/sources/xiaohongshu/fallback.ts';
+import {downloadXiaohongshuSubtitle, downloadXiaohongshuVideo} from '../src/sources/xiaohongshu/fallback.ts';
 import {decodeResponseBody} from '../src/sources/xiaohongshu/page.ts';
 import {
   FetchXiaohongshuHttpClient,
+  XHS_DOWNLOAD_CHUNK_BYTES,
   downloadSubtitleToPath,
   mapDownloadError,
   mediaHeaders,
@@ -147,15 +148,14 @@ test('fallback resumes a mirror only within its stream candidate', async (t) => 
     requests.push([request.url, range ?? null]);
     const bytes = request.url === '/high' ? high : low;
     const start = range ? Number(range.slice('bytes='.length, -1)) : 0;
-    const headers = {'Content-Type': 'video/mp4', 'Content-Length': bytes.length - start};
-    if (range) headers['Content-Range'] = `bytes ${start}-${bytes.length - 1}/${bytes.length}`;
-    response.writeHead(range ? 206 : 200, headers);
-    if (request.url === '/low-mirror') {
-      response.end(bytes.subarray(start));
-    } else {
-      // 两个主地址分别在第 4 和第 6 个字节后停滞，让生产下载器保留各自的部分文件。
-      response.write(bytes.subarray(start, request.url === '/high' ? 4 : 6));
-    }
+    // 主地址只返回对象的一部分。备用地址可以返回剩余区间。
+    const end = request.url === '/high' ? 4 : request.url === '/low' ? 6 : bytes.length;
+    response.writeHead(206, {
+      'Content-Type': 'video/mp4',
+      'Content-Length': end - start,
+      'Content-Range': `bytes ${start}-${end - 1}/${bytes.length}`,
+    });
+    response.end(bytes.subarray(start, end));
   });
   t.after(() => {
     server.closeAllConnections();
@@ -170,9 +170,6 @@ test('fallback resumes a mirror only within its stream candidate', async (t) => 
   class LocalNoteClient extends FetchXiaohongshuHttpClient {
     get(url, headers, timeout) {
       return super.get(base + new URL(url).pathname, headers, timeout);
-    }
-    downloadToPath(url, destination, options) {
-      return super.downloadToPath(url, destination, {...options, noProgressTimeoutSeconds: 1});
     }
   }
   const video = await downloadXiaohongshuVideo(noteId, root, {httpClient: new LocalNoteClient()});
@@ -241,9 +238,10 @@ test('subtitle download rejects hosts outside the allowlist', async () => {
 
 test('stalled stream keeps the partial file for the next attempt', async () => {
   const {server, base} = await startServer((request, response) => {
-    response.writeHead(200, {'Content-Type': 'video/mp4', 'Content-Length': '100'});
-    response.write('partial');
-    // 不结束响应：客户端应在无进展超时后按停滞失败。
+    response.writeHead(200, {'Content-Type': 'video/mp4'});
+    response.write(Buffer.alloc(XHS_DOWNLOAD_CHUNK_BYTES));
+    const timer = setTimeout(() => response.end('tail'), 800);
+    response.on('close', () => clearTimeout(timer));
   });
   const root = await mkdtemp(path.join(tmpdir(), 'locus-xhs-stall-'));
   try {
@@ -252,7 +250,7 @@ test('stalled stream keeps the partial file for the next attempt', async () => {
     await assert.rejects(
       client.downloadToPath(`${base}/media/note.mp4`, destination, {
         headers: mediaHeaders(),
-        noProgressTimeoutSeconds: 0.2,
+        noProgressTimeoutSeconds: 0.5,
       }),
       (error) => {
         assert.ok(error instanceof SafeDownloadError, String(error));
@@ -260,7 +258,7 @@ test('stalled stream keeps the partial file for the next attempt', async () => {
         return true;
       },
     );
-    assert.equal((await stat(`${destination}.part`)).size, 'partial'.length);
+    assert.equal((await stat(`${destination}.part`)).size, XHS_DOWNLOAD_CHUNK_BYTES);
   } finally {
     server.closeAllConnections();
     server.close();
@@ -268,9 +266,77 @@ test('stalled stream keeps the partial file for the next attempt', async () => {
   }
 });
 
-test('a rate limited Xiaohongshu stream maps to XHS_RATE_LIMITED', () => {
-  const mapped = mapDownloadError(
-    new SafeDownloadError('DOWNLOAD_RATE_LIMITED', 'Download was rate limited by the server.'),
+test('a rate limited Xiaohongshu stream reports a stream download failure', async (t) => {
+  const {server, base} = await startServer((_request, response) => {
+    response.writeHead(429);
+    response.end();
+  });
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const root = await mkdtemp(path.join(tmpdir(), 'locus-xhs-429-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  await assert.rejects(
+    new FetchXiaohongshuHttpClient().downloadToPath(base, path.join(root, 'note.mp4')),
+    (error) => mapDownloadError(error).code === 'XHS_STREAM_DOWNLOAD_FAILED',
   );
-  assert.equal(mapped.code, 'XHS_RATE_LIMITED');
+});
+
+test('the optional subtitle probe skips a page whose response body times out', async (t) => {
+  let requested = false;
+  const {server, base} = await startServer((_request, response) => {
+    requested = true;
+    response.writeHead(200, {'Content-Type': 'text/html'});
+    response.write('<html>');
+  });
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  class LocalNoteClient extends FetchXiaohongshuHttpClient {
+    get(url, headers) {
+      return super.get(base + new URL(url).pathname, headers, 0.5);
+    }
+  }
+  assert.equal(await downloadXiaohongshuSubtitle('0123456789abcdef01234567', '.', {
+    httpClient: new LocalNoteClient(),
+  }), null);
+  assert.equal(requested, true);
+});
+
+test('a note page keeps downloading while its socket receives data', async (t) => {
+  const {server, base} = await startServer((_request, response) => {
+    response.write('a');
+    let count = 0;
+    const timer = setInterval(() => {
+      response.write('b');
+      if (++count === 8) response.end();
+    }, 150);
+    response.on('close', () => clearInterval(timer));
+  });
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const page = await new FetchXiaohongshuHttpClient().get(base, {}, 0.9);
+  assert.equal(new TextDecoder().decode(page.body), 'abbbbbbbb');
+});
+
+test('a media socket timeout discards its partial file before the progress timeout', async (t) => {
+  const {server, base} = await startServer((_request, response) => {
+    response.writeHead(200, {'Content-Type': 'video/mp4'});
+    response.write(Buffer.alloc(XHS_DOWNLOAD_CHUNK_BYTES));
+    const timer = setTimeout(() => response.end('tail'), 1200);
+    response.on('close', () => clearTimeout(timer));
+  });
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const root = await mkdtemp(path.join(tmpdir(), 'locus-xhs-socket-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  await assert.rejects(new FetchXiaohongshuHttpClient().downloadToPath(base, path.join(root, 'note.mp4'),
+    {timeoutSeconds: 0.6, noProgressTimeoutSeconds: 10}), {code: 'XHS_STREAM_DOWNLOAD_FAILED'});
+  assert.deepEqual(await readdir(root), []);
 });

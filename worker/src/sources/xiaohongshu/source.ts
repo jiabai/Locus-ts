@@ -15,8 +15,10 @@ import {
   pythonQuote,
   queryFirstValue,
   rebuildUrl,
+  resolveLocation,
   splitUrl,
-} from './url.ts';
+  urlparsePath,
+} from '../platform-url.ts';
 
 export const XHS_BASE_URL = 'https://www.xiaohongshu.com';
 export const XHS_SHORT_HOSTS: ReadonlySet<string> = new Set([
@@ -143,19 +145,6 @@ async function resolveShortLinkOnce(
   );
 }
 
-function resolveLocation(base: string, location: string): string {
-  const trimmed = stripPythonSpace(location);
-  const parsed = splitUrl(trimmed);
-  if (parsed.scheme !== '') return trimmed;
-  if (trimmed.startsWith('//')) return `${splitUrl(base).scheme}:${trimmed}`;
-  const baseUrl = splitUrl(base);
-  if (trimmed.startsWith('/')) {
-    return `${baseUrl.scheme}://${baseUrl.netloc}${trimmed}`;
-  }
-  const directory = baseUrl.path.slice(0, baseUrl.path.lastIndexOf('/') + 1);
-  return `${baseUrl.scheme}://${baseUrl.netloc}${directory}${trimmed}`;
-}
-
 function shortLinkAttempts(shortUrl: string): string[] {
   const attempts = [shortUrl];
   const parsed = splitUrl(shortUrl);
@@ -168,7 +157,7 @@ function shortLinkAttempts(shortUrl: string): string[] {
 
 export function extractXhsUrls(rawInput: string): string[] {
   const urls: string[] = [];
-  for (const match of rawInput.matchAll(new RegExp(XHS_URL_PATTERN))) {
+  for (const match of decodeHTML(rawInput).matchAll(XHS_URL_PATTERN)) {
     const candidate = stripTrailingPunctuation(match[0]);
     const parsed = splitUrl(candidate);
     if (isAcceptableXhsHost(parsed.hostname ?? '')) urls.push(candidate);
@@ -195,7 +184,8 @@ function parseXhsNoteUrl(rawUrl: string): XiaohongshuParseResult | null {
     );
   }
 
-  const noteId = noteIdFromPath(parsed.path);
+  // urllib.parse.urlparse 将最后一段的分号参数单独保存，完整链接仍包含这些参数。
+  const noteId = noteIdFromPath(urlparsePath(parsed.path));
   if (noteId === null) {
     throw new XiaohongshuFallbackError(
       'XHS_ID_PARSE_FAILED',

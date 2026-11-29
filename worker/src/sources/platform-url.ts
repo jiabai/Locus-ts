@@ -1,8 +1,5 @@
-// `urllib.parse` 的最小复刻：小红书解析要用 Python 的语义而不是 `new URL` 的。
-//
-// 两处差异必须保留：`new URL` 会把主机名小写化并补默认端口，而清单里要写回
-// 用户原始输入（大小写、尾随点都保留）；`parse_qs` 会丢掉空值再取第一个，
-// 与 `URLSearchParams` 的「空值也算命中」不同。
+// 平台来源解析使用与 urllib.parse 相同的路径和查询值。
+// 保留原路径和查询串，供下载器在任务内继续解析分享地址。
 export interface ParsedUrl {
   readonly scheme: string;
   readonly netloc: string;
@@ -15,6 +12,20 @@ export interface ParsedUrl {
 }
 
 const SCHEME_PATTERN = /^([A-Za-z][A-Za-z0-9+.-]*):/u;
+
+/** urllib.parse.urlparse 将最后一个路径段中的分号参数单独保存。 */
+export function urlparsePath(path: string): string {
+  const start = path.indexOf(';', path.lastIndexOf('/') + 1);
+  return start < 0 ? path : path.slice(0, start);
+}
+
+export function resolveLocation(base: string, location: string): string {
+  const target = location.trim();
+  const parsed = splitUrl(target);
+  if (parsed.scheme && parsed.netloc) return target;
+  if (target.startsWith('//')) return `${splitUrl(base).scheme}:${target}`;
+  return new URL(target, base).href;
+}
 
 export function splitUrl(raw: string): ParsedUrl {
   // 与 Python 3.11+ 的 `urlsplit` 一致：先去掉内嵌的 tab/CR/LF，再剥掉开头的

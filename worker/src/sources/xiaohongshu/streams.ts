@@ -3,6 +3,7 @@
 // 页面里同一画质可能出现多条（不同编码/备用 CDN）；按与 Python 完全相同的九元组
 // 打分，同分保留先出现的那条，最后按分数降序尝试。
 import {stripPythonSpace} from '../../protocol/process-request.ts';
+import {pythonIntegerString} from '../python-integer.ts';
 import {asMapping} from './page.ts';
 import type {XiaohongshuStreamCandidate} from './types.ts';
 
@@ -129,10 +130,7 @@ function streamScore(
 }
 
 function codecRank(codec: string, streamType: number): number {
-  const normalized = codec.toLowerCase()
-    .replaceAll('.', '')
-    .replaceAll('-', '')
-    .replaceAll('_', '');
+  const normalized = stripPythonSpace(codec.toLowerCase().replace(/[._-]/gu, ''));
   if (normalized === 'h265' || normalized === 'hevc'
     || streamType === 114 || streamType === 115) {
     return 4;
@@ -198,10 +196,7 @@ export function pythonInt(value: unknown): number {
     return Number.isFinite(value) ? Math.trunc(value) : 0;
   }
   if (typeof value === 'string') {
-    const text = stripPythonSpace(value);
-    if (!/^[+-]?\d(?:_?\d)*$/u.test(text)) return 0;
-    const parsed = Number.parseInt(text.replaceAll('_', ''), 10);
-    return Number.isSafeInteger(parsed) ? parsed : 0;
+    return pythonIntegerString(value) ?? 0;
   }
   return 0;
 }

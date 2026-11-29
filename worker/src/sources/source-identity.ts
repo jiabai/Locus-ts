@@ -3,6 +3,8 @@
 // 平台闭集（douyin / xiaohongshu / bilibili / youtube）+ 稳定 ID 白名单，
 // 任何查询串里的 token（xsec_token、spm_id_from、si……）都不进规范 URL，
 // 也不进任何序列化输出——它们可能携带分享者的身份信息。
+import {pythonIntegerString} from './python-integer.ts';
+import {queryFirstValue, splitUrl, urlparsePath} from './platform-url.ts';
 import {parseQsl} from '../web/web-page-contract.ts';
 
 export type SourcePlatform = 'douyin' | 'xiaohongshu' | 'bilibili' | 'youtube';
@@ -138,21 +140,25 @@ function identifyDirectSource(rawSource: string): SourceIdentity | null {
     }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
     const host = parsed.hostname.toLowerCase().replace(/\.+$/u, '');
-    if (hostMatches(host, 'xiaohongshu.com')) {
-      const noteId = findXhsNoteId(parsed);
-      if (noteId) return xiaohongshuIdentity(noteId);
-    }
-    if (hostMatches(host, 'douyin.com') || hostMatches(host, 'iesdouyin.com')) {
-      const awemeId = findDouyinAwemeId(parsed);
-      if (awemeId) return douyinIdentity(awemeId);
-    }
-    if (hostMatches(host, 'bilibili.com')) {
-      const bilibili = findBilibiliVideo(parsed);
-      if (bilibili !== null) return bilibiliIdentity(bilibili.videoId, bilibili.partIndex);
-    }
     if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be'].includes(host)) {
       const videoId = findYoutubeVideoId(parsed, host);
       if (videoId) return youtubeIdentity(videoId);
+      continue;
+    }
+    const sourceUrl = splitUrl(candidate);
+    if (sourceUrl.hostname?.replace(/\.+$/u, '') !== host) continue;
+    const sourcePath = urlparsePath(sourceUrl.path);
+    if (hostMatches(host, 'xiaohongshu.com')) {
+      const noteId = findXhsNoteId(sourcePath);
+      if (noteId) return xiaohongshuIdentity(noteId);
+    }
+    if (hostMatches(host, 'douyin.com') || hostMatches(host, 'iesdouyin.com')) {
+      const awemeId = findDouyinAwemeId(sourcePath, sourceUrl.query);
+      if (awemeId) return douyinIdentity(awemeId);
+    }
+    if (hostMatches(host, 'bilibili.com')) {
+      const bilibili = findBilibiliVideo(sourcePath, sourceUrl.query);
+      if (bilibili !== null) return bilibiliIdentity(bilibili.videoId, bilibili.partIndex);
     }
   }
   return null;
@@ -170,23 +176,8 @@ function hostMatches(host: string, suffix: string): boolean {
   return host === suffix || host.endsWith(`.${suffix}`);
 }
 
-/** 首个查询值：与 Python `parse_qs(...).get(key, [default])[0]` 同语义。 */
-function firstQueryValue(parsed: URL, key: string, fallback: string): string {
-  let items: Array<{readonly key: string; readonly value: string}>;
-  try {
-    items = parseQsl(parsed.search.startsWith('?') ? parsed.search.slice(1) : parsed.search, 512);
-  } catch {
-    return fallback;
-  }
-  // Python `parse_qs` 默认丢弃空值项。
-  for (const item of items) {
-    if (item.key === key && item.value !== '') return item.value;
-  }
-  return fallback;
-}
-
-function findXhsNoteId(parsed: URL): string | null {
-  const segments = parsed.pathname.split('/').filter((segment) => segment.length > 0);
+function findXhsNoteId(path: string): string | null {
+  const segments = path.split('/').filter(Boolean);
   let candidate = '';
   if (segments.length === 2 && segments[0].toLowerCase() === 'explore') {
     candidate = segments[1];
@@ -198,24 +189,24 @@ function findXhsNoteId(parsed: URL): string | null {
   return XHS_NOTE_ID_PATTERN.test(candidate) ? candidate.toLowerCase() : null;
 }
 
-function findDouyinAwemeId(parsed: URL): string | null {
+function findDouyinAwemeId(path: string, query: string): string | null {
   for (const key of ['modal_id', 'aweme_id']) {
-    const value = firstQueryValue(parsed, key, '');
+    const value = queryFirstValue(query, key);
     if (DOUYIN_AWEME_ID_PATTERN.test(value)) return value;
   }
   // 与 Python 同形：`/(?:video|note|share/slides)/(\d+)(?:/|$)`，前导 `/` 是模式的一部分。
-  const pathMatch = /\/(?:video|note|share\/slides)\/(\d+)(?:\/|$)/u.exec(parsed.pathname);
+  const pathMatch = /\/(?:video|note|share\/slides)\/(\d+)(?:\/|$)/u.exec(path);
   if (pathMatch && DOUYIN_AWEME_ID_PATTERN.test(pathMatch[1])) return pathMatch[1];
   return null;
 }
 
-function findBilibiliVideo(parsed: URL): {readonly videoId: string; readonly partIndex: number} | null {
-  const segments = parsed.pathname.split('/').filter((segment) => segment.length > 0);
+function findBilibiliVideo(path: string, query: string): {readonly videoId: string; readonly partIndex: number} | null {
+  const segments = path.split('/').filter(Boolean);
   if (segments.length < 2 || segments[0].toLowerCase() !== 'video') return null;
   const videoId = normalizeBilibiliId(segments[1]);
   if (videoId === null) return null;
-  const rawPart = firstQueryValue(parsed, 'p', '1');
-  const partIndex = /^\d+$/.test(rawPart) ? Number(rawPart) : NaN;
+  const rawPart = queryFirstValue(query, 'p');
+  const partIndex = pythonIntegerString(rawPart) ?? 1;
   if (!Number.isInteger(partIndex) || partIndex < 1 || partIndex > MAX_BILIBILI_PART_INDEX) {
     return null;
   }
@@ -228,7 +219,11 @@ function findYoutubeVideoId(parsed: URL, host: string): string | null {
   if (host === 'youtu.be' || host === 'www.youtu.be') {
     candidate = segments.length === 1 ? segments[0] : '';
   } else if (parsed.pathname.replace(/\/+$/u, '') === '/watch') {
-    candidate = firstQueryValue(parsed, 'v', '');
+    try {
+      candidate = parseQsl(parsed.search.slice(1), 512).find(({key, value}) => key === 'v' && value !== '')?.value ?? '';
+    } catch {
+      return null;
+    }
   } else if (segments.length === 2 && segments[0].toLowerCase() === 'shorts') {
     candidate = segments[1];
   }

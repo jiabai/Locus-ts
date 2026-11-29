@@ -2,7 +2,6 @@
 //
 // 页面 GET 与媒体流走同一个客户端实例：页面会种 Cookie（未登录状态的 a1/websectiga 等），
 // 媒体请求要带上；流下载带 Range 续传，服务端忽略续传时删掉部分文件重下一次。
-// Python 用 `urllib` + `CookieJar`；这里用 `fetch`，Cookie 只按主机名存取。
 import {rm, stat} from 'node:fs/promises';
 
 import {
@@ -12,6 +11,8 @@ import {
   writeHttpStreamAtomically,
 } from '../../download-reliability.ts';
 import type {HttpDownloadResponse} from '../../download-reliability.ts';
+import {readMediaChunks, readResponseBytes, socketTimeout} from '../http-response.ts';
+import {createSessionFetch} from '../session-fetch.ts';
 import {isAllowedSubtitleUrl} from './subtitles.ts';
 import {XiaohongshuFallbackError} from './types.ts';
 import type {
@@ -19,7 +20,7 @@ import type {
   HttpResponse,
   XiaohongshuHttpClient,
 } from './types.ts';
-import {splitUrl} from './url.ts';
+import {splitUrl} from '../platform-url.ts';
 
 export const XHS_DESKTOP_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
   + 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
@@ -103,12 +104,6 @@ export async function downloadSubtitleToPath(
 
 export function mapDownloadError(error: unknown): XiaohongshuFallbackError {
   if (error instanceof SafeDownloadError) {
-    if (error.code === 'DOWNLOAD_RATE_LIMITED') {
-      return new XiaohongshuFallbackError(
-        'XHS_RATE_LIMITED',
-        'Xiaohongshu rate limited the media stream download.',
-      );
-    }
     if (error.code === 'DOWNLOAD_SIZE_EXCEEDED') {
       return new XiaohongshuFallbackError(
         'XHS_VIDEO_TOO_LARGE',
@@ -141,37 +136,37 @@ function isSystemError(error: unknown): boolean {
   return typeof code === 'string' && /^E[A-Z0-9]+$/u.test(code);
 }
 
-/** `fetch` 实现：跟随重定向，保留最终 URL，按主机记忆 Cookie。 */
 export class FetchXiaohongshuHttpClient implements XiaohongshuHttpClient {
-  readonly #cookies = new Map<string, Map<string, string>>();
+  readonly #fetch = createSessionFetch();
 
   async get(
     url: string,
     headers: Readonly<Record<string, string>> = {},
     timeoutSeconds = 10,
   ): Promise<HttpResponse> {
-    let response: Response;
+    const socket = socketTimeout(timeoutSeconds);
     try {
-      response = await fetch(url, {
+      const response = await this.#fetch(url, {
         method: 'GET',
-        headers: this.#requestHeaders(url, headers),
+        headers,
         redirect: 'follow',
-        signal: AbortSignal.timeout(timeoutSeconds * 1000),
+        signal: socket.signal,
       });
+      socket.pause();
+      return {
+        status: response.status,
+        headers: dropContentEncoding(recordHeaders(response.headers)),
+        body: await readResponseBytes(response, socket),
+        url: response.url,
+      };
     } catch {
       throw new XiaohongshuFallbackError(
         'XHS_PAGE_UNAVAILABLE',
         'Xiaohongshu public page request failed.',
       );
+    } finally {
+      socket.close();
     }
-    this.#rememberCookies(response);
-    const body = new Uint8Array(await response.arrayBuffer());
-    return {
-      status: response.status,
-      headers: dropContentEncoding(recordHeaders(response.headers)),
-      body,
-      url: response.url,
-    };
   }
 
   async downloadToPath(
@@ -209,34 +204,16 @@ export class FetchXiaohongshuHttpClient implements XiaohongshuHttpClient {
 
     const timeoutSeconds = options.timeoutSeconds ?? 30;
     const noProgressSeconds = options.noProgressTimeoutSeconds ?? XHS_NO_PROGRESS_TIMEOUT_SECONDS;
-    const controller = new AbortController();
-    let aborted = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const arm = (seconds: number): void => {
-      if (timer !== undefined) clearTimeout(timer);
-      timer = setTimeout(() => {
-        aborted = true;
-        controller.abort();
-      }, seconds * 1000);
-    };
+    const socket = socketTimeout(timeoutSeconds);
 
     try {
-      arm(timeoutSeconds);
-      let response: Response;
-      try {
-        response = await fetch(url, {
-          method: 'GET',
-          headers: this.#requestHeaders(url, headers),
-          redirect: 'follow',
-          signal: controller.signal,
-        });
-      } catch {
-        throw new XiaohongshuFallbackError(
-          'XHS_STREAM_DOWNLOAD_FAILED',
-          'Xiaohongshu media stream request failed.',
-        );
-      }
-      this.#rememberCookies(response);
+      const response = await this.#fetch(url, {
+        method: 'GET',
+        headers,
+        redirect: 'follow',
+        signal: socket.signal,
+      });
+      socket.pause();
       if (suffixes !== null && !isAllowedHttpsHost(response.url, suffixes)) {
         throw new SafeDownloadError(
           'DOWNLOAD_URL_INVALID',
@@ -252,7 +229,8 @@ export class FetchXiaohongshuHttpClient implements XiaohongshuHttpClient {
       };
       return await writeHttpStreamAtomically(
         metadata,
-        this.#streamChunks(response, noProgressSeconds, arm, () => aborted, options),
+        readMediaChunks(response, socket, XHS_DOWNLOAD_CHUNK_BYTES, resumeFrom,
+          options.totalBytes, options.onProgress),
         destination,
         {
           noProgressTimeoutSeconds: noProgressSeconds,
@@ -275,74 +253,10 @@ export class FetchXiaohongshuHttpClient implements XiaohongshuHttpClient {
         'Xiaohongshu media stream request failed.',
       );
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      socket.close();
     }
   }
 
-  async *#streamChunks(
-    response: Response,
-    noProgressSeconds: number,
-    arm: (seconds: number) => void,
-    wasAborted: () => boolean,
-    options: DownloadToPathOptions,
-  ): AsyncGenerator<Uint8Array> {
-    let emitted = options.resumeFromBytes ?? 0;
-    const reader = response.body?.getReader();
-    if (reader === undefined) return;
-    arm(noProgressSeconds);
-    for (;;) {
-      let chunk: {readonly done: boolean; readonly value?: Uint8Array};
-      try {
-        chunk = await reader.read();
-      } catch (error) {
-        // 看门狗掐断按可续传的停滞处理，部分文件留给下一次续传。
-        if (wasAborted()) {
-          throw new SafeDownloadError('DOWNLOAD_STALLED',
-            'Download made no progress before the timeout.');
-        }
-        throw error;
-      }
-      if (chunk.done) return;
-      const value = chunk.value;
-      if (value === undefined || value.length === 0) continue;
-      arm(noProgressSeconds);
-      emitted += value.length;
-      options.onProgress?.(emitted, options.totalBytes ?? emitted);
-      yield value;
-    }
-  }
-
-  #requestHeaders(
-    url: string,
-    headers: Readonly<Record<string, string>>,
-  ): Record<string, string> {
-    const result = {...headers};
-    const cookies = this.#cookies.get(hostnameOf(url));
-    if (cookies !== undefined && cookies.size > 0) {
-      result.Cookie = [...cookies.entries()]
-        .map(([name, value]) => `${name}=${value}`)
-        .join('; ');
-    }
-    return result;
-  }
-
-  #rememberCookies(response: Response): void {
-    const setCookies = readSetCookies(response.headers);
-    if (setCookies.length === 0) return;
-    const host = hostnameOf(response.url);
-    if (host === '') return;
-    let jar = this.#cookies.get(host);
-    if (jar === undefined) {
-      jar = new Map();
-      this.#cookies.set(host, jar);
-    }
-    for (const value of setCookies) {
-      const pair = value.split(';', 1)[0];
-      const separator = pair.indexOf('=');
-      if (separator <= 0) continue;
-      jar.set(pair.slice(0, separator).trim(), pair.slice(separator + 1).trim());
-    }
-  }
 }
 
 /** 响应头转普通对象；同名多值用 `, ` 合并，取头时仍大小写不敏感。 */
@@ -353,19 +267,6 @@ export function recordHeaders(headers: Headers): Record<string, string> {
     record[key] = existing === null ? value : `${existing}, ${value}`;
   });
   return record;
-}
-
-function readSetCookies(headers: Headers): string[] {
-  const withGetSetCookie = headers as Headers & {getSetCookie?: () => string[]};
-  if (typeof withGetSetCookie.getSetCookie === 'function') {
-    return withGetSetCookie.getSetCookie();
-  }
-  const single = headers.get('set-cookie');
-  return single === null ? [] : [single];
-}
-
-function hostnameOf(url: string): string {
-  return (splitUrl(url).hostname ?? '').toLowerCase();
 }
 
 async function partialFileSize(destination: string): Promise<number> {

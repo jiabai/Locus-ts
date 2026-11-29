@@ -38,9 +38,7 @@ test('public transport, stream ranking and retry budgets use the recorded values
   const expected = golden.constants;
   assert.equal(SHARE_PAGE_ATTEMPTS, expected.share_page_attempts);
   assert.deepEqual(SHARE_PAGE_RETRY_DELAY_RANGE_SECONDS, expected.retry_delay_range);
-  // 发行版也会重试 HTTP 429。
-  assert.deepEqual([...SHARE_PAGE_RETRYABLE_ERROR_CODES].sort(),
-    [...expected.retryable_codes, 'DOUYIN_RATE_LIMITED'].sort());
+  assert.deepEqual([...SHARE_PAGE_RETRYABLE_ERROR_CODES].sort(), [...expected.retryable_codes].sort());
   assert.equal(STREAM_PROGRESS_EMIT_INTERVAL_BYTES, expected.progress_interval_bytes);
   assert.equal(STREAM_PROGRESS_MAX_STEP, expected.progress_max_step);
   assert.deepEqual(PLAY_QUALITIES, expected.play_qualities);
@@ -135,6 +133,7 @@ test('aweme id extraction matches the python golden', () => {
   for (const entry of golden.aweme_ids) {
     assert.equal(extractAwemeId(entry.input), entry.result, entry.input);
   }
+  assert.equal(extractAwemeId('https://www.douyin.com/video/１２３/'), '１２３');
 });
 
 test('play url construction matches the python golden', () => {
@@ -182,6 +181,16 @@ test('candidate selection matches the python golden', () => {
     }));
     assert.deepEqual(selectStreamCandidates(candidates).map(candidateView), entry.result);
   }
+});
+
+test('empty metadata containers use the next declared field and retain zero dimensions', async () => {
+  const playAddr = {url: 'https://example.com/media', data_size: '１_０００', width: []};
+  const [candidate] = await collectStreamCandidates({video: {bit_rate: [{
+    play_addr: playAddr, data_size: {}, size: [], gear_name: [], quality: '720p', width: 0,
+  }]}});
+  assert.equal(candidate.sizeBytes, 1000);
+  assert.equal(candidate.quality, '720p');
+  assert.equal(candidate.width, 0);
 });
 
 test('stream progress emitter matches the python golden', () => {

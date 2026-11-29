@@ -252,13 +252,9 @@ ffprobe 探测、`ffmpeg -vn -ac 1 -ar 16000 -c:a pcm_s16le` 归一化、本地�
   `source_identity.py` + `source_resolution.py` + 应用层入口——四平台闭集与 ID 白名单、
   canonical URL 剥离全部分享 token、裸信封结果（`{status, source_url, source_identity}` /
   `{status, error:{code}}`）、业务失败退出码 0 而 stdin 失败退出 1（与 Python
-  `stdin_failure_result` 的无 stage 分支一致）。平台短链适配器
-  （xhslink/b23.tv/v.douyin.com）也已落地（`src/sources/platform-short-links.ts` +
-  `short-link-http.ts`）：三平台各自的展开路径（bilibili/xhs 共用引擎——Location/最终 URL/
-  正文内嵌 URL、深度 ≤5、http→https 重试、256 KiB 正文上限；douyin 独立流程——最终 URL 与
-  正文提取 aweme id）、HTML 实体反转义（xhs 正文）、平台 UA（douyin 移动端），失败收敛
-  null 并保留直连错误，展开结果重过平台识别与平台校验。刻意差异：页面 GET 不手发
-  Accept-Encoding，由 undici 透明解压（Python 手动解压，拿到可读 HTML 层面等价）。
+  `stdin_failure_result` 的无 stage 分支一致）。`src/sources/platform-short-links.ts` 调用各平台的下载解析器展开短链。
+  B 站与小红书从重定向、最终地址或 256 KiB 以内的页面中识别目标，小红书还会解码 HTML 实体。
+  抖音从最终地址或响应正文提取作品 ID。展开的结果再次经过来源和平台校验。
   双向冒烟 `work/interop/resolve-source-cli-smoke.mjs`：四个平台直连/裸 ID 的完成结果与
   三类业务失败、三类 stdin 失败，Python 与 TypeScript 逐字段（含退出码）一致；短链展开
   由 TS 单测（fake fetch 六场景）与 Python 自有测试覆盖——本沙箱里 Python 子进程连不回

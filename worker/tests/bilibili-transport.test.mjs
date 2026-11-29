@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {gzipSync} from 'node:zlib';
 
+import {downloadFirstAvailableUrl} from '../src/sources/bilibili/artifacts.ts';
 import {
   BILIBILI_MAX_RESPONSE_BYTES,
   FetchBilibiliHttpClient,
@@ -16,6 +17,33 @@ import {
 } from '../src/sources/bilibili/transport.ts';
 
 const PAYLOAD = Buffer.from('0123456789');
+
+test('DASH tries the backup after HTTP 429 and reports exhaustion after all URLs fail', async () => {
+  const server = createServer((request, response) => {
+    if (request.url === '/backup') {
+      response.writeHead(200, {'Content-Type': 'video/mp4'});
+      response.end(PAYLOAD);
+    } else {
+      response.writeHead(429);
+      response.end();
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const root = await mkdtemp(path.join(tmpdir(), 'locus-bilibili-backup-'));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const target = path.join(root, 'video.m4s');
+    const client = new FetchBilibiliHttpClient();
+    await downloadFirstAvailableUrl([`${base}/primary`, `${base}/backup`], target, client);
+    assert.deepEqual(await readFile(target), PAYLOAD);
+    await assert.rejects(downloadFirstAvailableUrl([`${base}/primary`], target, client),
+      {code: 'BILIBILI_DASH_DOWNLOAD_FAILED'});
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    await rm(root, {recursive: true, force: true});
+  }
+});
 
 test('a gzip response is decoded once and loses its encoding header', async () => {
   // 真实公网回归：fetch 已按 Content-Encoding 解压正文，客户端记录响应头时必须去掉这一项，
@@ -59,6 +87,49 @@ test('get caps the response body at the safety limit plus one byte', async () =>
   } finally {
     server.closeAllConnections();
     server.close();
+  }
+});
+
+test('API timeout is renewed when the server sends more data', async () => {
+  const server = createServer((request, response) => {
+    response.writeHead(200);
+    response.write('a');
+    let sent = 0;
+    const timer = setInterval(() => {
+      response.write('b');
+      if (++sent === 8) response.end();
+    }, 150);
+    response.on('close', () => clearInterval(timer));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await new FetchBilibiliHttpClient().get(
+      `http://127.0.0.1:${server.address().port}/slow`, {}, 0.9);
+    assert.equal(Buffer.from(response.body).toString(), 'abbbbbbbb');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('media still uses its socket timeout after receiving response headers', async () => {
+  const server = createServer((request, response) => {
+    response.writeHead(200, {'Content-Type': 'video/mp4'});
+    response.write(PAYLOAD);
+    const timer = setTimeout(() => response.end(PAYLOAD), 1200);
+    response.on('close', () => clearTimeout(timer));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const root = await mkdtemp(path.join(tmpdir(), 'locus-bilibili-socket-'));
+  try {
+    await assert.rejects(new FetchBilibiliHttpClient().downloadToPath(
+      `http://127.0.0.1:${server.address().port}/stalled`, path.join(root, 'video.m4s'),
+      {timeoutSeconds: 0.5, noProgressTimeoutSeconds: 10},
+    ), {code: 'BILIBILI_DASH_DOWNLOAD_FAILED'});
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    await rm(root, {recursive: true, force: true});
   }
 });
 

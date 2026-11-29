@@ -4,10 +4,9 @@
 // 临时文件在成功与失败路径都清理，`.part` 由可靠下载模块负责。
 import {rename, rm, stat} from 'node:fs/promises';
 
-import {SafeDownloadError} from '../../download-reliability.ts';
 import {runCommand} from '../../media/command.ts';
 import {toPosixPath} from '../../tasks/paths.ts';
-import {downloadUrlToPath} from './transport.ts';
+import {downloadUrlToPath, isBilibiliRequestError} from './transport.ts';
 import {BilibiliFallbackError} from './types.ts';
 import type {BilibiliRequestClient, CommandRunner} from './types.ts';
 
@@ -35,22 +34,11 @@ export async function downloadFirstAvailableUrl(
   outputPath: string,
   httpClient: BilibiliRequestClient,
 ): Promise<string> {
-  let lastError: unknown = null;
   for (const url of urls) {
     try {
       await downloadUrlToPath(url, outputPath, httpClient);
     } catch (error) {
-      if (!(error instanceof SafeDownloadError) && !(error instanceof BilibiliFallbackError)) {
-        throw error;
-      }
-      // 限流对主备地址一视同仁，换地址只会再被限一次。
-      if (error instanceof SafeDownloadError && error.code === 'DOWNLOAD_RATE_LIMITED') {
-        throw new BilibiliFallbackError(
-          'BILIBILI_RATE_LIMITED',
-          'Bilibili rate limited the media stream download.',
-        );
-      }
-      lastError = error;
+      if (!isBilibiliRequestError(error)) throw error;
       continue;
     }
     return outputPath;

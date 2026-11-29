@@ -42,7 +42,9 @@ test("platform download reasons are recognized by the desktop diagnostics", asyn
   }
   const produced = new Set((await Promise.all(files.map(reasonCodes))).flat());
   const supported = await reasonCodes(new URL("../../app/src/safeTechnicalDetails.ts", import.meta.url));
-  assert.deepEqual([...produced].sort(), supported.sort());
+  // 已保存任务仍需显示旧版下载器产生的限流原因。
+  const historical = ["BILIBILI_RATE_LIMITED", "DOUYIN_RATE_LIMITED"];
+  assert.deepEqual([...new Set([...produced, ...historical])].sort(), supported.sort());
 });
 
 test("the worker selects the configured or bundled standalone downloader", async (t) => {

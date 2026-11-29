@@ -196,11 +196,6 @@ function validateResponseHeaders(
   },
 ): void {
   const {maxBytes, allowedContentTypes, resumeFromBytes} = options;
-  // 429 是平台限流：与「状态码非法」区分开，调用方才能给出「稍后重试」而不是「链接失效」。
-  if (response.status === 429) {
-    throw new SafeDownloadError('DOWNLOAD_RATE_LIMITED',
-      'Download was rate limited by the server.');
-  }
   if (response.status !== 200 && response.status !== 206) {
     throw new SafeDownloadError('DOWNLOAD_HTTP_STATUS_INVALID',
       `Unexpected HTTP status: ${response.status}`);

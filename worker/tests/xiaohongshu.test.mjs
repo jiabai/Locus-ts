@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {SafeDownloadError} from '../src/download-reliability.ts';
-import {downloadXiaohongshuVideo} from '../src/sources/xiaohongshu/fallback.ts';
+import {downloadXiaohongshuVideo, parseXiaohongshuInput} from '../src/sources/xiaohongshu/fallback.ts';
 import {downloadXiaohongshuSubtitle} from '../src/sources/xiaohongshu/fallback.ts';
 import {
   XHS_MAX_HTML_BYTES,
@@ -191,6 +191,18 @@ test('buildExploreUrl matches the python golden', () => {
   }
 });
 
+test('share text decodes HTML entities and preserves note path parameters in the full URL', async () => {
+  const id = '0123456789abcdef01234567';
+  const parsed = await parseXiaohongshuInput(
+    '分享 https&colon;//www.xiaohongshu.com/explore/' + id + ';from=share?xsec_token=t&amp;k=1',
+  );
+  assert.deepEqual(parsed, {
+    noteId: id,
+    fullUrl: 'https://www.xiaohongshu.com/explore/' + id + ';from=share?xsec_token=t&k=1',
+    xsecToken: 't',
+  });
+});
+
 test('page status mapping matches the python golden', () => {
   for (const entry of golden.page.statuses) {
     const response = {
@@ -285,6 +297,17 @@ test('js to json rewriting matches the python golden', () => {
   }
 });
 
+test('initial state accepts Python nonfinite numbers and preserves strings and invalid syntax', () => {
+  const state = extractInitialState(
+    'window.__INITIAL_STATE__={"values":[NaN,Infinity,-Infinity,"NaN","Infinity","a\\"NaN"]}',
+  );
+  assert.deepEqual(state.values, [NaN, Infinity, -Infinity, 'NaN', 'Infinity', 'a"NaN']);
+  for (const malformed of ['{NaN : 1}', '{"v":1Infinity}', '{"v":+Infinity}']) {
+    assert.throws(() => extractInitialState('window.__INITIAL_STATE__=' + malformed),
+      {code: 'XHS_INITIAL_STATE_MALFORMED'});
+  }
+});
+
 test('image-only detection matches the python golden', () => {
   for (const entry of golden.state.is_image_only) {
     assert.equal(isImageOnlyNote(entry.note), entry.result, entry.label);
@@ -307,6 +330,25 @@ test('download url collection matches the python golden', () => {
       entry.label,
     );
   }
+});
+
+test('stream scoring trims whitespace around the codec group name', () => {
+  const stream = {
+    ' h265 ': [{quality: 'hd', url: 'https://cdn.xhscdn.com/hevc.mp4'}],
+    h264: [{quality: 'hd', url: 'https://cdn.xhscdn.com/avc.mp4'}],
+  };
+  const candidates = parseVideoStreams({video: {media: {stream}}}, {candidateHeaders: {}});
+  assert.deepEqual(candidates.map((candidate) => candidate.url), [stream[' h265 '][0].url]);
+});
+
+test('floating-point subtitle format zero is skipped before the next integer format track', () => {
+  const mediaV2 = '{"video":{"subtitles":{"en":[' +
+    '{"format":0.0,"url":"https://cdn.xhscdn.com/first.srt"},' +
+    '{"format":0e0,"url":"https://cdn.xhscdn.com/second.srt"},' +
+    '{"format":0,"url":"https://cdn.xhscdn.com/third.vtt"}]}}}';
+  assert.deepEqual(selectPreferredSubtitleTrack({video: {mediaV2}}), {
+    language: 'en', url: 'https://cdn.xhscdn.com/third.vtt', suffix: '.vtt',
+  });
 });
 
 test('subtitle url and language rules match the python golden', () => {

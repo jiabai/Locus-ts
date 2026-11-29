@@ -20,7 +20,6 @@ import type {DouyinHttpClient, DouyinStreamCandidate} from './types.ts';
 export const SHARE_PAGE_ATTEMPTS = 3;
 export const SHARE_PAGE_RETRY_DELAY_RANGE_SECONDS: readonly [number, number] = [3, 10];
 export const SHARE_PAGE_RETRYABLE_ERROR_CODES: ReadonlySet<string> = new Set([
-  'DOUYIN_RATE_LIMITED',
   'DOUYIN_ROUTER_DATA_MISSING',
   'DOUYIN_ROUTER_DATA_MALFORMED',
   'DOUYIN_SHARE_PAGE_UNAVAILABLE',
@@ -115,13 +114,6 @@ async function fetchSharePageItem(
   httpClient: DouyinHttpClient,
 ): Promise<Record<string, unknown>> {
   const shareResponse = await httpClient.get(buildSharePageUrl(awemeId), publicHeaders(), 10);
-  // 429 是平台限流，不是「作品没有了」：先按可重试的限流处理，三次都失败才把限流码交给用户。
-  if (shareResponse.status === 429) {
-    throw new DouyinFallbackError(
-      'DOUYIN_RATE_LIMITED',
-      'Douyin rate limited the share page request.',
-    );
-  }
   if (shareResponse.status !== 200 || shareResponse.body.length === 0) {
     throw new DouyinFallbackError(
       'DOUYIN_SHARE_PAGE_UNAVAILABLE',

@@ -2,8 +2,7 @@
 //
 // 对齐 `worker/worker_core/pipeline_runtime/orchestration.py` 的 `run_worker_pipeline`
 // 与 `pipeline_runtime/transcript.py` 的字幕/ASR 两支：进度事件、失败阶段与错误码都按
-// 同一套规则产出。三平台 fallback 默认只启用抖音；小红书与 B 站仍缺传输层，
-// 未接通时不会注册空策略，也不会把 yt-dlp 的失败伪装成平台错误。
+// 同一套规则产出。三个平台的备用下载器由 createPlatformFallbackStrategies 注册。
 import path from 'node:path';
 
 import {isASRError} from '../asr/errors.ts';

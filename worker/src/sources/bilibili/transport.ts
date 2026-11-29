@@ -5,7 +5,7 @@
 // 请求头与 Python 一致地声明 Accept-Encoding，正文由 fetch 透明解压，
 // 因此记录响应头时去掉 `Content-Encoding`；`decodeResponseBody` 的解压分支
 // 留给直接传入压缩正文的调用方（测试夹具与自定义客户端）。
-import {stat} from 'node:fs/promises';
+import {rm, stat} from 'node:fs/promises';
 import {gunzipSync, brotliDecompressSync, inflateRawSync, inflateSync} from 'node:zlib';
 
 import {
@@ -16,6 +16,7 @@ import {
   writeHttpStreamAtomically,
 } from '../../download-reliability.ts';
 import type {HttpDownloadResponse} from '../../download-reliability.ts';
+import {readMediaChunks, readResponseBytes, socketTimeout} from '../http-response.ts';
 import {BilibiliFallbackError} from './types.ts';
 import type {
   BilibiliRequestClient,
@@ -33,6 +34,11 @@ export const BILIBILI_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export const BILIBILI_MAX_STREAM_BYTES = 2 * 1024 * 1024 * 1024;
 export const BILIBILI_DOWNLOAD_CHUNK_BYTES = 256 * 1024;
 export const BILIBILI_NO_PROGRESS_TIMEOUT_SECONDS = 120;
+
+export function isBilibiliRequestError(error: unknown): boolean {
+  return error instanceof BilibiliFallbackError || error instanceof SafeDownloadError
+    || typeof (error as NodeJS.ErrnoException | null)?.syscall === 'string';
+}
 
 export function pageHeaders(
   extra?: Readonly<Record<string, string>>,
@@ -132,26 +138,29 @@ export class FetchBilibiliHttpClient implements BilibiliRequestClient {
     headers: Readonly<Record<string, string>> = {},
     timeoutSeconds = 10,
   ): Promise<HttpResponse> {
-    let response: Response;
+    const timeout = socketTimeout(timeoutSeconds);
     try {
-      response = await fetch(url, {
+      const response = await fetch(url, {
         method: 'GET',
         headers,
         redirect: 'follow',
-        signal: AbortSignal.timeout(timeoutSeconds * 1000),
+        signal: timeout.signal,
       });
+      timeout.pause();
+      return {
+        status: response.status,
+        headers: dropContentEncoding(recordHeaders(response.headers)),
+        body: await readResponseBytes(response, timeout, BILIBILI_MAX_RESPONSE_BYTES + 1),
+        url: response.url,
+      };
     } catch {
       throw new BilibiliFallbackError(
         'BILIBILI_VIDEO_INFO_UNAVAILABLE',
         'Bilibili public API request failed.',
       );
+    } finally {
+      timeout.close();
     }
-    return {
-      status: response.status,
-      headers: dropContentEncoding(recordHeaders(response.headers)),
-      body: await readCapped(response, BILIBILI_MAX_RESPONSE_BYTES + 1),
-      url: response.url,
-    };
   }
 
   async downloadToPath(
@@ -160,15 +169,14 @@ export class FetchBilibiliHttpClient implements BilibiliRequestClient {
     options: DownloadToPathOptions = {},
   ): Promise<number> {
     const resumeFrom = await partialFileSize(destination);
-    const first = await this.#attempt(url, destination, options, resumeFrom);
-    if (first.ok) return first.written;
-    // 服务端不接受续传时，删掉部分文件从头再来一次——与 Python 的重试条件一致。
-    if (resumeFrom <= 0 || first.error.code !== 'DOWNLOAD_CONTENT_RANGE_INVALID') {
-      throw first.error;
+    try {
+      return await this.#attempt(url, destination, options, resumeFrom);
+    } catch (error) {
+      if (resumeFrom <= 0 || !(error instanceof SafeDownloadError)
+        || error.code !== 'DOWNLOAD_CONTENT_RANGE_INVALID') throw error;
     }
-    const second = await this.#attempt(url, destination, options, 0, true);
-    if (second.ok) return second.written;
-    throw second.error;
+    await rm(`${destination}.part`, {force: true});
+    return this.#attempt(url, destination, options, 0);
   }
 
   async #attempt(
@@ -176,106 +184,41 @@ export class FetchBilibiliHttpClient implements BilibiliRequestClient {
     destination: string,
     options: DownloadToPathOptions,
     resumeFromBytes: number,
-    bare = false,
-  ): Promise<{ok: true; written: number} | {ok: false; error: SafeDownloadError}> {
+  ): Promise<number> {
     const headers: Record<string, string> = {...(options.headers ?? {})};
-    if (resumeFromBytes > 0 && !bare) headers.Range = `bytes=${resumeFromBytes}-`;
-    const noProgressSeconds = options.noProgressTimeoutSeconds === undefined
-      || options.noProgressTimeoutSeconds === null
-      ? BILIBILI_NO_PROGRESS_TIMEOUT_SECONDS
-      : options.noProgressTimeoutSeconds;
-
-    const controller = new AbortController();
-    let aborted = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const arm = (seconds: number): void => {
-      if (timer !== undefined) clearTimeout(timer);
-      if (seconds <= 0) return;
-      timer = setTimeout(() => {
-        aborted = true;
-        controller.abort();
-      }, seconds * 1000);
-    };
+    if (resumeFromBytes > 0) headers.Range = `bytes=${resumeFromBytes}-`;
+    const timeout = socketTimeout(options.timeoutSeconds ?? 30);
 
     try {
-      arm(options.timeoutSeconds ?? 30);
       const response = await fetch(url, {
         method: 'GET',
         headers,
         redirect: 'follow',
-        signal: controller.signal,
+        signal: timeout.signal,
       });
+      timeout.pause();
       const metadata: HttpDownloadResponse = {
         status: response.status,
         headers: recordHeaders(response.headers),
         body: new Uint8Array(0),
         url: response.url,
       };
-      const chunks = this.#chunks(response, noProgressSeconds, arm, () => aborted);
-      const written = await writeHttpStreamAtomically(metadata, chunks, destination, {
+      const chunks = readMediaChunks(response, timeout, BILIBILI_DOWNLOAD_CHUNK_BYTES);
+      return await writeHttpStreamAtomically(metadata, chunks, destination, {
         maxBytes: options.maxBytes ?? BILIBILI_MAX_STREAM_BYTES,
-        noProgressTimeoutSeconds: noProgressSeconds,
-        ...(resumeFromBytes > 0 ? {resumeFromBytes} : {}),
+        noProgressTimeoutSeconds: options.noProgressTimeoutSeconds ?? BILIBILI_NO_PROGRESS_TIMEOUT_SECONDS,
+        resumeFromBytes,
       });
-      return {ok: true, written};
     } catch (error) {
-      if (error instanceof SafeDownloadError) return {ok: false, error};
+      if (isBilibiliRequestError(error)) throw error;
       throw new BilibiliFallbackError(
         'BILIBILI_DASH_DOWNLOAD_FAILED',
         'Bilibili DASH media request failed.',
       );
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      timeout.close();
     }
   }
-
-  async *#chunks(
-    response: Response,
-    noProgressSeconds: number,
-    arm: (seconds: number) => void,
-    wasAborted: () => boolean,
-  ): AsyncGenerator<Uint8Array> {
-    const reader = response.body?.getReader();
-    if (reader === undefined) return;
-    arm(noProgressSeconds);
-    for (;;) {
-      let chunk: {readonly done: boolean; readonly value?: Uint8Array};
-      try {
-        chunk = await reader.read();
-      } catch (error) {
-        if (wasAborted()) {
-          throw new SafeDownloadError('DOWNLOAD_STALLED',
-            'Download made no progress before the timeout.');
-        }
-        throw error;
-      }
-      if (chunk.done) return;
-      if (chunk.value === undefined || chunk.value.length === 0) continue;
-      arm(noProgressSeconds);
-      yield chunk.value;
-    }
-  }
-}
-
-async function readCapped(response: Response, limit: number): Promise<Uint8Array> {
-  const reader = response.body?.getReader();
-  if (reader === undefined) return new Uint8Array(0);
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (total < limit) {
-    const {done, value} = await reader.read();
-    if (done || value === undefined) break;
-    const remaining = limit - total;
-    chunks.push(value.length <= remaining ? value : value.subarray(0, remaining));
-    total += Math.min(value.length, remaining);
-  }
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return body;
 }
 
 async function partialFileSize(destination: string): Promise<number> {

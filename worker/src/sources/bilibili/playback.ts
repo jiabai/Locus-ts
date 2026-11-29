@@ -3,6 +3,7 @@
 // `view` 给分 P 与 cid，`playurl` 给 DASH 音视频轨。选择顺序是
 // 编码偏好（AV1 > HEVC > AVC）→ 带宽 → 像素数 → 画质 id → 备用地址数，
 // 逐项比较；DRM 轨道在任何情况下都拒绝，不尝试绕过。
+import {pythonIntegerString} from '../python-integer.ts';
 import {decodeResponseBody} from './transport.ts';
 import {BilibiliFallbackError} from './types.ts';
 import type {
@@ -136,12 +137,6 @@ function jsonResponse(
       'Bilibili video requires login or account authorization.',
     );
   }
-  if (response.status === 429) {
-    throw new BilibiliFallbackError(
-      'BILIBILI_RATE_LIMITED',
-      'Bilibili rate limited the API request.',
-    );
-  }
   if (response.status < 200 || response.status >= 300 || response.body.length === 0) {
     throw new BilibiliFallbackError(unavailableCode, 'Bilibili API response was unavailable.');
   }
@@ -166,13 +161,6 @@ function apiData(
   const code = getInt(payload, 'code');
   if (code !== 0) {
     const message = getStr(payload, 'message') || getStr(payload, 'msg');
-    // -412「请求被拦截」与 -509「请求过于频繁」是风控限流，不该说成内容不存在。
-    if (code === -412 || code === -509) {
-      throw new BilibiliFallbackError(
-        'BILIBILI_RATE_LIMITED',
-        'Bilibili rate limited the API request.',
-      );
-    }
     const lowered = message.toLowerCase();
     const loginCodes = new Set([-101, -102, -104, -404, -403]);
     const markers = ['login', '登录', '权限', '会员', 'vip'];
@@ -295,11 +283,7 @@ function pythonInt(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) : null;
   if (typeof value === 'boolean') return value ? 1 : 0;
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!/^[+-]?\d+$/u.test(trimmed)) return null;
-    return Number.parseInt(trimmed, 10);
-  }
+  if (typeof value === 'string') return pythonIntegerString(value);
   return null;
 }
 

@@ -8,13 +8,12 @@ import type {DouyinHttpClient, HttpResponse} from './types.ts';
 import {publicHeaders} from './transport.ts';
 
 const AWEME_ID_PATTERNS: readonly RegExp[] = [
-  /[?&](?:modal_id|aweme_id)=(\d+)(?:[&#]|$)/u,
-  /(?:^|\/)(?:video|note)\/(\d+)(?:[/?#]|$)/u,
-  /(?:^|\/)share\/slides\/(\d+)(?:[/?#]|$)/u,
-  /[?&]aweme_id=(\d+)(?:[&#]|$)/u,
+  /[?&](?:modal_id|aweme_id)=(\p{Decimal_Number}+)(?:[&#]|$)/u,
+  /(?:^|\/)(?:video|note)\/(\p{Decimal_Number}+)(?:[/?#]|$)/u,
+  /(?:^|\/)share\/slides\/(\p{Decimal_Number}+)(?:[/?#]|$)/u,
 ];
 const DOUYIN_URL_PATTERN = /https?:\/\/[^\s"'<>]+/gu;
-const DOUYIN_SHORT_HOSTS: ReadonlySet<string> = new Set(['v.douyin.com']);
+export const DOUYIN_SHORT_HOSTS: ReadonlySet<string> = new Set(['v.douyin.com']);
 const TRAILING_PUNCTUATION: ReadonlySet<string> = new Set([
   '，', '。', ',', '.', '、', '!', '！', '?', '？', ')',
 ]);
