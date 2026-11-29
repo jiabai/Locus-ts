@@ -18,6 +18,8 @@ use std::{collections::HashMap,fs::{self,File},path::{Path,PathBuf},sync::{Arc,M
 pub(crate) struct DataStorageManager {
     config_root:PathBuf,resource_root:PathBuf,_process_lock:File,
     inner:Mutex<Inner>,drained:Condvar,cancelled:AtomicBool,boot_generation:AtomicU64,
+    #[cfg(test)]
+    after_verified_chunk: Option<Box<dyn Fn(u64) -> std::io::Result<()> + Send + Sync>>,
 }
 #[cfg(unix)]
 impl Drop for DataStorageManager {
@@ -57,7 +59,10 @@ impl DataStorageManager {
         let mut value=value;
         if let Some(value)=value.as_mut(){if let Some(p)=value.pending.as_mut(){if p.phase=="restart_required"{p.phase="validating".into();p.files_completed=0;p.bytes_completed=0;control::save(&config_root,value)?;}}}
         let generation=value.as_ref().map_or(0,|c|c.active.generation);
-        Ok(Self{config_root,resource_root,_process_lock:file,inner:Mutex::new(Inner{control:value,initial_error:error,active_count:0,quiescing:false,running:false,restart_prepared:false,cleanup_tokens:HashMap::new()}),drained:Condvar::new(),cancelled:AtomicBool::new(false),boot_generation:AtomicU64::new(generation)})
+        Ok(Self{config_root,resource_root,_process_lock:file,inner:Mutex::new(Inner{control:value,initial_error:error,active_count:0,quiescing:false,running:false,restart_prepared:false,cleanup_tokens:HashMap::new()}),drained:Condvar::new(),cancelled:AtomicBool::new(false),boot_generation:AtomicU64::new(generation),
+            #[cfg(test)]
+            after_verified_chunk: None,
+        })
     }
     pub(crate) fn reload_invalid_control(&self)->location::Result<StorageStateView> {
         let mut inner=self.inner.lock().expect("storage mutex");

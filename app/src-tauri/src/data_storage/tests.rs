@@ -169,9 +169,39 @@ fn edited_source_after_cancellation_gets_a_new_preview_and_keeps_old_copy() {
 
 #[test]
 fn verification_reports_real_chunks_and_can_cancel_before_a_large_file_finishes() {
-    let f=Fixture::new();f.write("cache/large",&vec![37;16*1024*1024]);let m=f.manager();let p=f.prepare(&m);let mut stopped=false;
-    let result=m.start(&p.plan_token,"main",&mut |state|{if !stopped&&state.operation.as_ref().is_some_and(|p|p.phase=="verifying"&&p.completed_bytes>0&&p.completed_files==0){stopped=true;m.cancel(&p.operation_id,0).unwrap();}});
-    assert!(stopped);assert_eq!(result.unwrap_err().code,"Cancelled");assert_eq!(m.state().data_access,"ready");assert_eq!(paths_for_config(&f.config).unwrap().data_root,f.config);
+    let fixture = Fixture::new();
+    fixture.write("cache/large", &vec![37; 16 * 1024 * 1024]);
+    let mut manager = fixture.manager();
+    let preview = fixture.prepare(&manager);
+    let (resume, paused) = std::sync::mpsc::channel();
+    let paused = Mutex::new(paused);
+    let hashed_bytes = Arc::new(AtomicU64::new(0));
+    let observed = Arc::clone(&hashed_bytes);
+    // 首个分块计入真实进度后，等主线程通过进度回调发出取消请求。
+    Arc::get_mut(&mut manager).unwrap().after_verified_chunk = Some(Box::new(move |bytes| {
+        if observed.swap(bytes, Ordering::SeqCst) == 0 {
+            paused.lock().unwrap().recv_timeout(std::time::Duration::from_secs(10))
+                .map_err(std::io::Error::other)?;
+        }
+        Ok(())
+    }));
+
+    let mut cancelled_at = None;
+    let result = manager.start(&preview.plan_token, "main", &mut |state| {
+        let Some(progress) = state.operation else { return };
+        if progress.phase == "verifying" && progress.completed_bytes > 0 && cancelled_at.is_none() {
+            assert_eq!(progress.completed_files, 0);
+            assert!(progress.completed_bytes < progress.total_bytes);
+            manager.cancel(&preview.operation_id, 0).unwrap();
+            cancelled_at = Some(progress.completed_bytes);
+            resume.send(()).unwrap();
+        }
+    });
+    let cancelled_at = cancelled_at.expect("missing verification progress before the file finished");
+    assert_eq!(result.unwrap_err().code, "Cancelled");
+    assert_eq!(cancelled_at, hashed_bytes.load(Ordering::SeqCst));
+    assert_eq!(manager.state().data_access, "ready");
+    assert_eq!(paths_for_config(&fixture.config).unwrap().data_root, fixture.config);
 }
 
 #[cfg(windows)]

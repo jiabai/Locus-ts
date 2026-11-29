@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import test from "node:test";
 
 import { parseProcessLocalMediaRequest } from "../src/protocol/requests.ts";
 import { readStdinRequest, StdinRequestError } from "../src/protocol/stdin.ts";
 
+const wavPath = resolve("Videos", "采访 01.wav");
 const VALID = {
   contract_version: 4,
-  source_path: "C:\\Users\\me\\Videos\\采访 01.wav",
+  source_path: wavPath,
   media_kind: "audio",
   safe_display_name: "采访 01.wav",
   source_extension: "wav",
@@ -22,7 +24,7 @@ function without(key) {
 test("a well-formed local media request parses into the worker shape", () => {
   const request = parseProcessLocalMediaRequest(VALID);
   assert.deepEqual(request, {
-    sourcePath: "C:\\Users\\me\\Videos\\采访 01.wav",
+    sourcePath: wavPath,
     mediaKind: "audio",
     safeDisplayName: "采访 01.wav",
     sourceExtension: "wav",
@@ -53,7 +55,7 @@ test("paths must be absolute and agree with the declared extension", () => {
   );
   // 声明 wav 但路径是 mp3：两侧对同一个文件的认知不同。
   assert.throws(
-    () => parseProcessLocalMediaRequest({ ...VALID, source_path: "C:\\Users\\me\\Videos\\采访 01.mp3" }),
+    () => parseProcessLocalMediaRequest({ ...VALID, source_path: resolve("Videos", "采访 01.mp3") }),
     /invalid/,
   );
   assert.throws(() => parseProcessLocalMediaRequest({ ...VALID, source_extension: "mp4" }), /invalid/);
@@ -64,7 +66,7 @@ test("media kind drives which extensions are accepted", () => {
   const video = {
     ...VALID,
     media_kind: "video",
-    source_path: "C:\\Users\\me\\Videos\\采访 01.mp4",
+    source_path: resolve("Videos", "采访 01.mp4"),
     safe_display_name: "采访 01.mp4",
     source_extension: "mp4",
   };

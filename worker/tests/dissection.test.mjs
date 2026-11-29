@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { EOL } from "node:os";
 import test from "node:test";
 
 import {
@@ -75,9 +76,10 @@ test("artifact JSON, Markdown and platform line endings match the Python bytes",
     assert.equal(formatDissectionMarkdown(report, item.language), item.markdownLf,
       `markdown LF ${item.transcript.length} / ${item.language}`);
     const built = buildDissectionArtifacts(report, item.language);
-    assert.equal(Buffer.from(built.jsonBytes).toString("utf8"), item.jsonText,
+    // 固定样本来自 Windows。按当前平台换行构造预期字节，保留缩进和文件末尾换行。
+    assert.deepEqual(Buffer.from(built.jsonBytes), Buffer.from(item.jsonText.replaceAll("\r\n", EOL)),
       `json bytes ${item.transcript.length} / ${item.language}`);
-    assert.equal(Buffer.from(built.markdownBytes).toString("utf8"), item.markdownText,
+    assert.deepEqual(Buffer.from(built.markdownBytes), Buffer.from(item.markdownText.replaceAll("\r\n", EOL)),
       `markdown bytes ${item.transcript.length} / ${item.language}`);
   }
 });

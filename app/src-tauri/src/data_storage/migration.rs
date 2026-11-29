@@ -203,6 +203,8 @@ impl DataStorageManager {
                         let verified=safe_filesystem::hash_file_with_progress(&root.join(&entry.destination),||!cancellable||!self.cancelled.load(Ordering::Acquire),|bytes|{
                             let delta=bytes-reported.get();
                             if delta>0{reported.set(bytes);bytes_done.fetch_add(delta,Ordering::SeqCst);}
+                            #[cfg(test)]
+                            if let Some(observe) = &self.after_verified_chunk { observe(bytes)?; }
                             Ok(())
                         });
                         let mismatch=match verified {
