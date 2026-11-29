@@ -44,14 +44,14 @@ jobs:
           cache: npm
           cache-dependency-path: |
             app/package-lock.json
-            worker-ts/package-lock.json
+            worker/package-lock.json
 
       - name: Install frontend dependencies
         working-directory: app
         run: npm ci
 
       - name: Install worker dependencies
-        run: npm ci --prefix worker-ts
+        run: npm ci --prefix worker
 
       - name: Run script and contract tests
         run: node --test scripts/tests/*.test.mjs

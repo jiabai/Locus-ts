@@ -5,7 +5,7 @@
 //   node --experimental-strip-types run.mjs [--cache-dir <模型缓存目录>] [--only <fixture>]
 //                                          [--reference <参考 JSON>] [--json <路径>] [--freeze]
 //
-// 门禁直接调用生产代码 worker-ts/src/asr（`createTranscriber`），不维护第二份实现。
+// 门禁直接调用 worker/src/asr 的 `createTranscriber`。
 // 判定分三层，任一层失败即以非零码退出：
 //   1. 资产：模型文件 SHA-256 与 fixture 哈希必须与固定值一致。
 //   2. 结构：VAD 分段必须与独立参考逐毫秒相同。
@@ -24,7 +24,7 @@ const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(PACKAGE_ROOT, '..', '..');
 const FIXTURE_DIR = path.join(PACKAGE_ROOT, 'fixtures');
 const GOLDEN_DIR = path.join(PACKAGE_ROOT, 'golden');
-const WORKER_TS = path.join(REPO_ROOT, 'worker-ts');
+const WORKER_TS = path.join(REPO_ROOT, 'worker');
 
 // 生产代码是 TypeScript：Node 22 需要显式开启类型剥离，Deno 与 Node >=23.6 原生支持。
 const asr = await import(pathToFileURL(path.join(WORKER_TS, 'src', 'asr', 'index.ts')).href);

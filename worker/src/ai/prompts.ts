@@ -3,7 +3,7 @@
 // 逐字对齐 `worker/worker_core/ai_prompts.py` 的 `build_mindmap_prompt` / `build_summary_prompt` /
 // `build_insights_agent_prompt` / `build_dissection_agent_prompt` / `source_prompt_instruction`：
 // 换行、空行、标点、示例缩进都算内容。
-// 测试会用 Python 渲染的同一批提示词逐字节比对（`worker-ts/tests/fixtures/*-golden.json`），
+// 测试会用 Python 渲染的同一批提示词逐字节比对（`worker/tests/fixtures/*-golden.json`），
 // 所以这里的模板不要「顺手美化」。
 import {outputLanguageSemantics, type OutputLanguage} from './output-language.ts';
 import {

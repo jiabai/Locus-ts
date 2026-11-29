@@ -15,7 +15,7 @@ note.video.mediaV2                 # JSON 字符串，不是对象
   -> track.url                       # 签名 SRT URL
 ```
 
-桌面 worker 解码 `mediaV2`，从平台提供的字幕轨中选取语言和资源地址。字幕下载通过校验后，由媒体准备流程解析为平台文字稿。实现见[轨道选择](../../worker-ts/src/sources/xiaohongshu/subtitles.ts)、[下载编排](../../worker-ts/src/sources/xiaohongshu/fallback.ts)和[字幕解析](../../worker-ts/src/media/subtitles.ts)。以下验证记录和 Python 模块划分对应 2026 年 8 月的实现。
+桌面 worker 解码 `mediaV2`，从平台提供的字幕轨中选取语言和资源地址。字幕下载通过校验后，由媒体准备流程解析为平台文字稿。实现见[轨道选择](../../worker/src/sources/xiaohongshu/subtitles.ts)、[下载编排](../../worker/src/sources/xiaohongshu/fallback.ts)和[字幕解析](../../worker/src/media/subtitles.ts)。以下验证记录和 Python 模块划分对应 2026 年 8 月的实现。
 
 ## 2. 已验证事实
 

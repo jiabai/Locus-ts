@@ -16,7 +16,7 @@ TypeScript worker 承担下载、媒体校验、音频提取、ASR 和 AI 生成
 
 ## 3. Runtime independence
 
-工作间的四件工具由 `worker-ts/src/ai/` 和 `worker-ts/src/pipeline/` 实现。测试读取仓库中已评审的提示词、请求和产物样本。[worker 目录说明](../../worker-ts/README.md)
+工作间的四件工具由 `worker/src/ai/` 和 `worker/src/pipeline/` 实现。测试读取仓库中已评审的提示词、请求和产物样本。[worker 目录说明](../../worker/README.md)
 
 ## 4. Recoverable partial success
 

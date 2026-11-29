@@ -14,7 +14,7 @@ test("the storage probe bundled by Rust returns the current migration result", a
   ]);
   const entry = runtime.match(/WORKER_TS_STORAGE_VALIDATION_ENTRY: &str = "([^"]+)"/)[1];
   const probe = spawnSync(process.execPath, [
-    "--experimental-strip-types", join(repository, "worker-ts", entry),
+    "--experimental-strip-types", join(repository, "worker", entry),
   ], {
     encoding: "utf8",
     env: {...process.env, APP_MODEL_DIR: join(repository, "scripts", "tests")},

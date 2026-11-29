@@ -2,7 +2,7 @@
   "engine": {
     "package": "onnxruntime-node",
     "version": "1.29.0",
-    "note": "版本变化会改变低置信帧的 argmax 并改变识别文本；升级后必须重新生成 golden 并复核差异。该版本必须与 worker-ts/package.json 一致。"
+    "note": "版本变化会改变低置信帧的 argmax 并改变识别文本；升级后必须重新生成 golden 并复核差异。该版本必须与 worker/package.json 一致。"
   },
   "deno": {
     "version": "2.9.1",
@@ -12,6 +12,6 @@
   "models": {
     "note": "inventorySha256 固定已复核的模型清单。按相对路径排序，用换行符连接每个 path=sha256，对 UTF-8 字节计算 SHA-256，末尾无换行。",
     "inventorySha256": "663dc6e3908b3393fd6061ef2c31bf799d5c375743065d1478e1dca8486a6d99",
-    "pinnedBy": "worker-ts/src/asr/model-assets.ts"
+    "pinnedBy": "worker/src/asr/model-assets.ts"
   }
 }

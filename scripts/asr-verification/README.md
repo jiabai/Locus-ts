@@ -1,13 +1,13 @@
 # TypeScript ASR 验证
 
-从仓库根目录运行以下命令。验证程序直接调用 `worker-ts/src/asr/` 的 SenseVoice ONNX 适配器，读取已提交的 WAV、独立参考和本机平台的回归基准。
+从仓库根目录运行以下命令。验证程序直接调用 `worker/src/asr/` 的 SenseVoice ONNX 适配器，读取已提交的 WAV、独立参考和本机平台的回归基准。
 
 ## 准备依赖和模型
 
-在 `worker-ts/` 安装依赖，然后返回仓库根目录。
+在 `worker/` 安装依赖，然后返回仓库根目录。
 
 ```sh
-cd worker-ts
+cd worker
 npm ci
 cd ..
 ```
@@ -15,7 +15,7 @@ cd ..
 默认模型缓存为仓库下的 `models/onnx`。已有桌面缓存时，运行时通过 `--cache-dir` 指向用户数据根下的 `models/onnx`。需要准备默认缓存时，可调用与桌面 worker 共用的模型下载器。
 
 ```sh
-node --experimental-strip-types worker-ts/scripts/download-model.mjs --cache-dir models/onnx
+node --experimental-strip-types worker/scripts/download-model.mjs --cache-dir models/onnx
 ```
 
 ## 运行
@@ -35,7 +35,7 @@ deno run --config scripts/asr-verification/deno.json --allow-read --allow-write 
 
 ## 检查范围
 
-1. 读取已安装的 `onnxruntime-node` 版本，对照 `assets.json`。检查样本 SHA-256，并由转写适配器校验模型的就绪标记和 `worker-ts/src/asr/model-assets.ts` 固定的资产哈希。
+1. 读取已安装的 `onnxruntime-node` 版本，对照 `assets.json`。检查样本 SHA-256，并由转写适配器校验模型的就绪标记和 `worker/src/asr/model-assets.ts` 固定的资产哈希。
 2. 核对独立参考的来源、识别参数、样本 SHA-256、采样点数量及分段范围。语音样本的起止毫秒数必须与 `golden/production-reference.json` 逐段相同。相对独立参考的全文字符错误率（CER）须小于或等于 `golden/policy.json` 中的 `textCerTolerance`，当前为 0.5%。
 3. 逐字比对本平台 `golden/<平台>/<样本>.json` 的全文与各段文字。静音样本单独检查错误码 `ASR_EMPTY_TRANSCRIPT`。
 

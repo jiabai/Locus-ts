@@ -30,7 +30,7 @@ This ExecPlan is a living document. The sections Progress, Surprises & Discoveri
 
 ## Decision Log
 
-保留已提交的契约、固定样本和独立 ASR 参考。历史实现与已提交的生成器可从 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 查阅。更新期望值时，按 [worker 样本维护说明](../../../worker-ts/README.md) 或 [ASR 参考复核步骤](../../../scripts/asr-verification/README.md) 保留依据。
+保留已提交的契约、固定样本和独立 ASR 参考。历史实现与已提交的生成器可从 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 查阅。更新期望值时，按 [worker 样本维护说明](../../../worker/README.md) 或 [ASR 参考复核步骤](../../../scripts/asr-verification/README.md) 保留依据。
 
 ## Validation and Acceptance
 

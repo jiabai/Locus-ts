@@ -1,4 +1,4 @@
-# worker-ts
+# worker
 
 Locus TypeScript worker。协议入口的全部模式都已迁移：`--download-asr-model`、
 `--process-local-media-stdin`、`--retry-insights-stdin`、`--request-stdin`（URL 任务）、
@@ -10,7 +10,7 @@ Locus TypeScript worker。协议入口的全部模式都已迁移：`--download-
 从仓库根目录安装依赖并运行检查。
 
 ```bash
-cd worker-ts
+cd worker
 npm ci               # 按锁文件安装 onnxruntime-node、@modelcontextprotocol/sdk、yaml
 npm run typecheck    # tsc --noEmit
 npm test             # 不需要模型：接口契约、配置解析、VAD 事件流、缓存校验、下载语义、产物事务、媒体归一化、任务清单、两条管线、AI 请求/工具循环/提示词/偏好词表/标题/整理稿/解剖报告/成稿与检索工作间
@@ -21,13 +21,13 @@ npm test             # 不需要模型：接口契约、配置解析、VAD 事�
 宿主按 `deno run --config deno.json --allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env src/cli.ts <模式>` 启动：
 
 ```bash
-# 在 worker-ts/ 或组装后的 worker-ts 目录中执行
+# 在仓库的 worker/ 或安装包的 resources/worker-ts/ 中执行
 printf '%s' '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}' | \
   deno run --config deno.json --allow-read --allow-write --allow-ffi --allow-run --allow-net --allow-env \
   src/cli.ts --resolve-source-stdin
 ```
 
-以下 Bash 示例在 `worker-ts/` 中运行。`DATA_ROOT` 为数据根目录，`TASK_ID` 为该目录下已有任务的标识。生成前需设置 BYOK 环境变量或托管凭证，见「AI 生成」。
+以下 Bash 示例在 `worker/` 中运行。`DATA_ROOT` 为数据根目录，`TASK_ID` 为该目录下已有任务的标识。生成前需设置 BYOK 环境变量或托管凭证，见「AI 生成」。
 
 ```bash
 export APP_MODEL_DIR="${DATA_ROOT:?请设置数据根目录}/models"
@@ -214,7 +214,7 @@ stdin 请求 ──► 解析校验 ──► 建任务 ──► 媒体准备 �
 
 提示词、请求、产物和下载器的预期值保存在 [测试样本目录](tests/fixtures/)。这些样本记录迁移时的独立参考实现输出。需要追溯时，可用 `git show 33eca211d8eaffb234edf5da2cf46f7776b4435c:scripts/tests/draft-golden.py` 查阅成稿生成器，同一提交保存了当时的 Python worker 和其他已提交的生成器。日常测试直接读取 JSON。
 
-如果产品规格或协议有意改变，先用规格、请求记录或审阅过的示例确认新的预期，再修改受影响的样本。对照差异检查字段、正文及错误码，并更新该文件的摘要。运行 `npm --prefix worker-ts test` 核对实际行为，随后在仓库根目录运行 `node --test scripts/tests/worker-golden-fixtures.test.mjs` 核对样本摘要。真实模型及逐平台 ASR 基准另有[验证说明](../scripts/asr-verification/README.md)。
+如果产品规格或协议有意改变，先用规格、请求记录或审阅过的示例确认新的预期，再修改受影响的样本。对照差异检查字段、正文及错误码，并更新该文件的摘要。运行 `npm --prefix worker test` 核对实际行为，随后在仓库根目录运行 `node --test scripts/tests/worker-golden-fixtures.test.mjs` 核对样本摘要。真实模型及逐平台 ASR 基准另有[验证说明](../scripts/asr-verification/README.md)。
 
 ## 重新生成入口
 
@@ -257,5 +257,5 @@ stdin 请求 ──► 解析校验 ──► 建任务 ──► 媒体准备 �
   技能清单与计划状态在每次模型请求前重新写入 system 消息，正文只能经 `submit_draft` 交付。
 - `insights` 会切块并用 `submit_insights` 交付，`sourceChunkId` 必须是本次真实存在的块 id；
   偏好快照在模型调用之前落盘，提示词与落盘文件可与已提交的样本逐字节比对。
-- 发行包只带 `resources/worker-ts/` 这一套 worker；`scripts/build-installer.mjs` 在 `worker-ts/node_modules` 缺失时直接失败，宿主固定用随包 Deno 启动。
+- 构建脚本读取 `worker/node_modules`，将运行文件组装到安装包的 `resources/worker-ts/`，桌面宿主通过随包 Deno 启动。
 - Windows x64 构建从 Visual Studio 的发布版 CRT 目录取出 ONNX 所需的五个 DLL，与 `onnxruntime_binding.node` 和 `onnxruntime.dll` 一同分发。构建脚本优先读取 `VCToolsRedistDir`，普通终端通过 `vswhere` 定位默认工具集。组装后用随包 Deno 检查模块的实际加载路径。[Microsoft 可再发行 DLL 说明](https://learn.microsoft.com/en-us/cpp/windows/determining-which-dlls-to-redistribute?view=msvc-170)

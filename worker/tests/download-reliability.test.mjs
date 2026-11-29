@@ -1,4 +1,4 @@
-// 跨语言基准：`worker-ts/src/download-reliability.ts` 必须与 Python 的
+// 跨语言基准：`worker/src/download-reliability.ts` 必须与 Python 的
 // `download_reliability.py` 在同样的响应、分块与时钟输入下给出同样的结果。
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile, stat} from 'node:fs/promises';

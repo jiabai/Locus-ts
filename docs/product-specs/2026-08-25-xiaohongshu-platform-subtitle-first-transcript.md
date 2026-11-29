@@ -161,7 +161,7 @@ FrameQ 应复用现有小红书页面解析和 HTTP transport，在同一次 not
 
 ## 10. 实施记录
 
-当前桌面 worker 的字幕入口见[轨道选择](../../worker-ts/src/sources/xiaohongshu/subtitles.ts)、[下载编排](../../worker-ts/src/sources/xiaohongshu/fallback.ts)与[媒体准备](../../worker-ts/src/media/url-media.ts)。以下记录对应 2026 年 8 月的 Python 实现。
+当前桌面 worker 的字幕入口见[轨道选择](../../worker/src/sources/xiaohongshu/subtitles.ts)、[下载编排](../../worker/src/sources/xiaohongshu/fallback.ts)与[媒体准备](../../worker/src/media/url-media.ts)。以下记录对应 2026 年 8 月的 Python 实现。
 
 1. `worker/worker_core/xiaohongshu/subtitles.py` 负责 `mediaV2` 解码、轨道选择、语言规范化和 URL allowlist；
 2. `xiaohongshu_fallback.py` 在 fallback 路径复用一次页面解析，并提供成功 `yt-dlp` 路径使用的 best-effort sidecar 入口；

@@ -740,7 +740,7 @@ real macOS machine. No release should claim three-platform native acceptance unt
 ### Focused checks for the desktop worker and diagnostics
 
 ```powershell
-node --experimental-strip-types --test worker-ts/tests/model-download.test.mjs worker-ts/tests/protocol-events.test.mjs
+node --experimental-strip-types --test worker/tests/model-download.test.mjs worker/tests/protocol-events.test.mjs
 cargo test --manifest-path app\src-tauri\Cargo.toml diagnostics
 cargo test --manifest-path app\src-tauri\Cargo.toml worker_runtime::runner::tests
 cargo test --manifest-path app\src-tauri\Cargo.toml diagnostic_export
@@ -752,8 +752,8 @@ node --test scripts\tests\build-installer.test.mjs scripts\tests\tauri-dev-fresh
 
 ```powershell
 node --test scripts\tests\*.test.mjs
-npm --prefix worker-ts run typecheck
-npm --prefix worker-ts test
+npm --prefix worker run typecheck
+npm --prefix worker test
 cargo test --manifest-path app\src-tauri\Cargo.toml
 cargo fmt --manifest-path app\src-tauri\Cargo.toml -- --check
 npm --prefix app test

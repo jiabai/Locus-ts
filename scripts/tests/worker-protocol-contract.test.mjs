@@ -3,15 +3,15 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { MODEL_PROGRESS_SPECS } from "../../worker-ts/src/asr/model-download.ts";
-import { WORKER_PROGRESS_SPECS, WORKER_PROGRESS_STAGES } from "../../worker-ts/src/protocol/events.ts";
+import { MODEL_PROGRESS_SPECS } from "../../worker/src/asr/model-download.ts";
+import { WORKER_PROGRESS_SPECS, WORKER_PROGRESS_STAGES } from "../../worker/src/protocol/events.ts";
 
 // TypeScript worker 的线协议守卫：前缀、契约版本、两条进度事件表必须与
 // `contracts/desktop-worker-contract.json` 的进度注册表逐项一致。
 // 宿主按前缀分流 stderr、按 message_code 决定读哪些参数，漂移会直接表现为丢事件或判异常。
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const workerRoot = resolve(repositoryRoot, "worker-ts");
+const workerRoot = resolve(repositoryRoot, "worker");
 
 const readJson = async (...segments) =>
   JSON.parse(await readFile(resolve(repositoryRoot, ...segments), "utf8"));
@@ -102,7 +102,7 @@ test("the extension sets match the contract's extensionsByKind", async () => {
 });
 
 test("desktop requests and model download results use the production worker's model set", async () => {
-  const {DESKTOP_ASR_MODELS} = await import("../../worker-ts/src/protocol/contract.ts");
+  const {DESKTOP_ASR_MODELS} = await import("../../worker/src/protocol/contract.ts");
   const contract = await readJson("contracts", "desktop-worker-contract.json");
   const models = [...DESKTOP_ASR_MODELS];
   for (const mode of [contract.processVideo, contract.localMedia]) {

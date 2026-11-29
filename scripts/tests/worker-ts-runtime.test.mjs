@@ -61,7 +61,7 @@ function onnxFixtureFiles(binary = "dummy-native-binary") {
 
 async function sourceFixture(overrides = {}) {
   const root = await scratch("source");
-  const sourceRoot = join(root, "worker-ts");
+  const sourceRoot = join(root, "worker");
   await writeTree(sourceRoot, {
     "deno.json": '{"nodeModulesDir": "manual"}\n',
     "package.json": JSON.stringify({
@@ -180,14 +180,13 @@ test("the node_modules filter drops declared dev dependencies and keeps everythi
 });
 
 test("assembly produces the packaged layout and prunes the native binaries", async () => {
-  const { root, sourceRoot } = await sourceFixture();
+  const { root } = await sourceFixture();
   const destination = join(root, "resources", WORKER_TS_RESOURCE_DIR);
 
   const assembled = await assembleWorkerTsRuntime({
-    repoRoot,
+    repoRoot: root,
     destination,
     target: "windows-x64",
-    sourceRoot,
   });
 
   assert.equal(assembled.root, destination);
@@ -224,7 +223,7 @@ test("assembly is idempotent and replaces a stale destination", async () => {
 
 test("assembly fails when the source tree has no deno.json", async () => {
   const root = await scratch("no-config");
-  const sourceRoot = join(root, "worker-ts");
+  const sourceRoot = join(root, "worker");
   await writeTree(sourceRoot, {
     "package.json": "{}",
     "src/cli.ts": "",
@@ -250,7 +249,7 @@ test("the release bundle ships the worker-ts runtime and the repo pins the Deno 
     tauriConfig.bundle.resources.includes("resources/worker-ts/**/*"),
     "tauri bundle resources must include resources/worker-ts/**/*",
   );
-  const denoConfig = JSON.parse(await readFile(join(repoRoot, "worker-ts", "deno.json"), "utf8"));
+  const denoConfig = JSON.parse(await readFile(join(repoRoot, "worker", "deno.json"), "utf8"));
   assert.equal(denoConfig.nodeModulesDir, "manual");
 
   const installer = await readFile(join(repoRoot, "scripts", "build-installer.mjs"), "utf8");
@@ -261,7 +260,7 @@ test("the release bundle ships the worker-ts runtime and the repo pins the Deno 
 test("the installer requires the worker-ts runtime and has no Python fallback", async () => {
   const installer = await readFile(join(repoRoot, "scripts", "build-installer.mjs"), "utf8");
 
-  assert.ok(installer.includes("worker-ts/node_modules is missing"));
+  assert.ok(installer.includes("worker/node_modules is missing"));
   assert.ok(!installer.includes("this package will use the Python worker"));
   assert.ok(!installer.includes("--require-worker-ts"));
   assert.ok(!installer.includes("pip install"));
@@ -276,7 +275,7 @@ test("the Rust host injects the bundled yt-dlp path into the Deno worker environ
 });
 
 const denoBinary = process.env.APP_TEST_DENO ?? join(repoRoot, "work", "asr-spike", "deno", "deno.exe");
-const denoAvailable = existsSync(denoBinary) && existsSync(join(repoRoot, "worker-ts", "node_modules"));
+const denoAvailable = existsSync(denoBinary) && existsSync(join(repoRoot, "worker", "node_modules"));
 
 // 真实启动：用仓库里的 Deno 组装并启动一次 worker（含复制与裁剪）。没有随包 Deno 的
 // 机器（CI、干净检出）跳过；组装与裁剪的逻辑本身由上面的 fixture 用例覆盖。

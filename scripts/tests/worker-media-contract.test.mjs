@@ -4,22 +4,22 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { resolveYtdlpLauncher } from "../../worker-ts/src/worker-service.ts";
-import { createPlatformFallbackStrategies } from "../../worker-ts/src/media/platform-strategies.ts";
-import { YTDLP_PATH_ENV } from "../../worker-ts/src/protocol/contract.ts";
-import { buildDefaultSourceResolver } from "../../worker-ts/src/sources/platform-short-links.ts";
-import { TASK_SCHEMA_VERSION, WEB_TASK_SCHEMA_VERSION } from "../../worker-ts/src/tasks/manifest.ts";
+import { resolveYtdlpLauncher } from "../../worker/src/worker-service.ts";
+import { createPlatformFallbackStrategies } from "../../worker/src/media/platform-strategies.ts";
+import { YTDLP_PATH_ENV } from "../../worker/src/protocol/contract.ts";
+import { buildDefaultSourceResolver } from "../../worker/src/sources/platform-short-links.ts";
+import { TASK_SCHEMA_VERSION, WEB_TASK_SCHEMA_VERSION } from "../../worker/src/tasks/manifest.ts";
 import {
   MAX_ARTICLE_MARKDOWN_BYTES, MAX_ARTICLE_TEXT_BYTES, MAX_WEB_PAGE_MESSAGE_BYTES,
   WEB_PAGE_CONTRACT_VERSION,
-} from "../../worker-ts/src/web/web-page-contract.ts";
+} from "../../worker/src/web/web-page-contract.ts";
 
 const desktop = JSON.parse(await readFile(
   new URL("../../contracts/desktop-worker-contract.json", import.meta.url), "utf8",
 ));
 
 test("platform download reasons are recognized by the desktop diagnostics", async () => {
-  const requireWorker = createRequire(new URL("../../worker-ts/package.json", import.meta.url));
+  const requireWorker = createRequire(new URL("../../worker/package.json", import.meta.url));
   const ts = requireWorker("typescript");
   async function reasonCodes(url) {
     const codes = new Set();
@@ -33,9 +33,9 @@ test("platform download reasons are recognized by the desktop diagnostics", asyn
     visit(source);
     return [...codes];
   }
-  const files = [new URL("../../worker-ts/src/media/ytdlp.ts", import.meta.url)];
+  const files = [new URL("../../worker/src/media/ytdlp.ts", import.meta.url)];
   for (const platform of ["bilibili", "douyin", "xiaohongshu"]) {
-    const dir = new URL(`../../worker-ts/src/sources/${platform}/`, import.meta.url);
+    const dir = new URL(`../../worker/src/sources/${platform}/`, import.meta.url);
     for (const file of await readdir(dir)) {
       if (file.endsWith(".ts")) files.push(new URL(file, dir));
     }

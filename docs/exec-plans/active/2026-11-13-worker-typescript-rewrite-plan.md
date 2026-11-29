@@ -17,6 +17,7 @@
 
 ## Progress
 
+- [x] 2026-11-29：将 TypeScript worker 源码移到 `worker/`，同步本地构建、CI、契约测试、Rust 测试和开发文档。此处的较早记录使用执行时的源码路径。
 - [x] 2026-11-29　核对当前宿主、安装脚本和既有验收记录，更新发行范围和剩余验收。依据为 `app/src-tauri/src/runtime.rs`、`scripts/build-installer.mjs` 及本计划 2026-11-28 的 Windows 解包转写结果。
 - [x] 2026-11-28　桌面打包配置与 Python 参考环境的 yt-dlp 均已更新至 `2026.11.23`。Windows 开发版已使用新版完成公开 MP4 下载。
 - [x] 2026-11-28　抖音播放地址探测已能区分限流与作品不可用。TypeScript worker 和 Python 参考实现均已验证部分档位受限时仍能使用其他可用档位。
@@ -217,6 +218,7 @@
 
 ## Decision Log
 
+- 2026-11-29：仓库中的安装依赖与验证命令使用 `worker/`。桌面宿主从安装资源的 `resources/worker-ts/` 读取组装后的运行时。
 - 2026-11-29　发行状态分别记录代码接入、Windows 解包验证和全新系统安装验收。解包运行覆盖包内依赖与转写，全新系统安装与 macOS 实际运行各自需要独立的验证记录。
 - 2026-11-28　离线打包使用与下载打包相同的 SHA-256 校验，防止沿用缓存中的旧版 yt-dlp。
 - 2026-11-28　抖音播放地址按现有顺序探测各档清晰度。有效响应提供可下载的候选。所有档位探测结束后仍无候选时，只要收到过 HTTP 429，就将 `DOUYIN_RATE_LIMITED` 传给桌面端。
@@ -260,7 +262,7 @@
 ## Context and Orientation
 
 - 产品与 ASR 设计：`docs/product-specs/2026-11-13-worker-typescript-rewrite.md`、`docs/design-docs/2026-11-13-typescript-worker-asr-boundary.md`。
-- 当前 worker 入口及测试基准见 [worker 开发说明](../../../worker-ts/README.md)。本计划记录迁移时的 Python 对照实验，可在提交 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 中追溯旧实现。
+- 当前 worker 入口及测试基准见 [worker 开发说明](../../../worker/README.md)。本计划记录迁移时的 Python 对照实验，可在提交 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 中追溯旧实现。
 - 桌面宿主与契约：`app/src-tauri/src/worker_runtime/`、`settings.rs`、`data_storage_validation.rs`、`contracts/desktop-worker-contract.json`。
 - 构建与验证：`scripts/build-installer.mjs`、`app/src-tauri/tauri.conf.json`、`docs/EXECUTION_GATES.md`；当前待验证事项见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-gaps.md`。
 
@@ -312,6 +314,8 @@
 
 ## Validation and Acceptance
 
+- 2026-11-29，Windows x64。源码迁移到 `worker/` 后，worker 类型检查和 414 项测试、121 项脚本与契约测试、21 项桌面打包配置测试、8 项 Rust 网页测试均通过。脚本测试通过随包 Deno 启动组装后的 worker，并校验 Windows ONNX 运行库。
+
 - 2026-11-29，Windows x64。以 Node 与随包 Deno 分别运行 ASR 验证，每个运行时的三个用例均通过。两个语音样本相对 Python 基准的 CER 均为 0.000%，静音样本返回 `ASR_EMPTY_TRANSCRIPT`。脚本测试通过 161 项 Node 用例和 1 项 Python 用例。
 - yt-dlp `2026.11.23` 的 Windows 和 macOS 文件均通过官方 SHA-256 校验，离线打包拒绝了上一版 Windows 文件。Windows 开发版下载了 MDN 视频示例，ffprobe 读到 H.264 视频，时长 5.055 秒，文件大小 1128375 字节。复测原 YouTube 视频时，平台仍要求登录以确认访问者身份。macOS 文件尚未在 Mac 上运行。
 - 抖音本机 HTTP 验收覆盖全部档位返回 429、429 与 404 混合、全部返回 404，以及 429 后找到可下载视频的情况。Node 与随包 Deno 2.9.1 均通过，成功下载的文件与源内容逐字节一致。Python 另验证了可用档位出现在 429 之前的情况。411 项 worker 测试、58 项 Python 下载相关测试、90 项桌面错误提示相关测试及 TypeScript 类型检查均通过。抖音契约测试同时接受 LF 与 CRLF 换行，161 项 Node 脚本测试全部通过。
@@ -328,10 +332,10 @@
 
 - **可复现门禁（已可执行）：** `node --experimental-strip-types scripts/asr-verification/run.mjs
   --cache-dir <缓存目录>`，Deno 下为 `deno run --allow-read --allow-write --allow-ffi run.mjs
-  --cache-dir <缓存目录>`。它直接导入生产代码 `worker-ts/src/asr`，依次断言资产 SHA-256、分段与
+  --cache-dir <缓存目录>`。它直接导入生产代码 `worker/src/asr`，依次断言资产 SHA-256、分段与
   `golden/production-reference.json` 逐毫秒相同、文本与本机 `golden/<平台>/` 逐字相同且相对生产基线
   CER ≤ 0.5 个百分点。改动 ASR 代码或模型资产后必须复跑；失败时不得修改 golden 或阈值绕过，除非另行
-  记录理由并重新评审基线。配套 `npm --prefix worker-ts test` 无需模型，覆盖接口与失败语义。
+  记录理由并重新评审基线。配套 `npm --prefix worker test` 无需模型，覆盖接口与失败语义。
   `node --test scripts/tests/asr-verification-assets.test.mjs` 检查生产资产、固定样本和适配器边界。
 
 - **功能与契约**　逐入口验证请求、进度、结果、错误码、超时和取消。覆盖本版任务续写、历史合集、数据位置移动、BYOK 连接、工作间各目标与失败恢复，执行 `docs/EXECUTION_GATES.md` 中的相关检查。

@@ -12,7 +12,7 @@ const defaultRepoRoot = resolve(scriptDir, "..");
 
 /**
  * `tauri dev` 的宿主只认随包资源目录：`resources/bin/deno` 与
- * `resources/worker-ts/`。随包 Deno 由安装脚本准备，这里只负责把 worker-ts
+ * `resources/worker-ts/`。随包 Deno 由安装脚本准备，这里只负责把 `worker/`
  * 源码树与裁剪后的 `node_modules` 刷新到资源目录。
  */
 export function resolveFreshWorkerPaths(repoRoot = defaultRepoRoot, platform = process.platform) {

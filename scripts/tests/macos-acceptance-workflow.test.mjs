@@ -48,7 +48,7 @@ test("builds manual internal Apple Silicon macOS artifacts with read-only permis
   const native = workflow.indexOf("name: Extract, save and reopen real static and dynamic pages");
   assert(prepare >= 0 && build > prepare && native > build);
   assert.match(workflow, /real_system_webview_static_and_dynamic_notes_are_saved_and_reopened -- --ignored --nocapture/);
-  assert.match(workflow, /run:\s*npm ci --prefix worker-ts/);
+  assert.match(workflow, /run:[ \t]*npm ci --prefix worker[ \t]*\r?$/m);
   assert.match(
     workflow,
     /EXECUTABLE="\$\(\/usr\/libexec\/PlistBuddy -c 'Print :CFBundleExecutable' "\$APP\/Contents\/Info\.plist"\)"/,

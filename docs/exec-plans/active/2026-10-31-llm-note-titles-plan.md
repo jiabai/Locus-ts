@@ -108,7 +108,7 @@ Steps:
 
 ## Validation
 
-- Run `node --experimental-strip-types --test worker-ts/tests/note-title.test.mjs worker-ts/tests/title-retry.test.mjs` for title validation, prompt sampling and persistence. Run `npm --prefix worker-ts run typecheck` and `npm --prefix worker-ts test` for the full worker checks.
+- Run `node --experimental-strip-types --test worker/tests/note-title.test.mjs worker/tests/title-retry.test.mjs` for title validation, prompt sampling and persistence. Run `npm --prefix worker run typecheck` and `npm --prefix worker test` for the full worker checks.
 - Run focused Rust title/manifest/history/protocol checks, then `cargo test --manifest-path app/src-tauri/Cargo.toml -- --test-threads=1` with the process permissions required by the existing watchdog tests.
 - Run focused frontend decoding/state/component checks, then `npm --prefix app test`, `npm --prefix app run lint`, and `npm --prefix app run build`.
 - Since contracts and script-read sources change, run `node --test scripts/tests/*.test.mjs`.

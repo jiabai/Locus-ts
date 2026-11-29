@@ -25,7 +25,7 @@ Paste a video or article link, or choose a local media file. Locus saves transcr
 > Licensed under **Apache-2.0**; the desktop client, worker, and server all live in this repository.
 
 > [!NOTE]
-> Desktop builds run `worker-ts/` on bundled Deno and support the `iic/SenseVoiceSmall-onnx` transcription model. Worker tests use checked-in reference data. See the [worker plan](docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md) for platform verification and outstanding release checks.
+> Desktop builds package the source from `worker/` and run it on bundled Deno. Transcription uses `iic/SenseVoiceSmall-onnx`. Worker tests use checked-in reference data. See the [worker plan](docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md) for platform verification and outstanding release checks.
 
 | Source | How Locus creates the note |
 | --- | --- |
@@ -83,7 +83,7 @@ For Windows development, install Node.js, Rust and Visual Studio C++ Build Tools
 
 ```powershell
 npm ci --prefix app
-npm ci --prefix worker-ts
+npm ci --prefix worker
 $env:APP_FFMPEG_ARCHIVE_URL = 'C:\path\to\ffmpeg-archive.zip'
 node scripts/build-installer.mjs --target windows-x64 --skip-tauri-build
 npm --prefix app run tauri:dev:fresh-worker
@@ -94,8 +94,8 @@ For server checks, install its dependencies with `npm ci --prefix server`. The s
 ```powershell
 node scripts/validate-agents-docs.mjs --level WARN
 node --test scripts/tests/*.test.mjs
-npm --prefix worker-ts run typecheck
-npm --prefix worker-ts test
+npm --prefix worker run typecheck
+npm --prefix worker test
 npm --prefix app test
 npm --prefix app run lint
 npm --prefix app run build
@@ -111,8 +111,8 @@ After preparing runtime resources, build a Windows executable with `npm --prefix
 | Path | Role |
 | --- | --- |
 | `app/` | Tauri + React + TypeScript desktop client |
-| `worker-ts/` | TypeScript worker that runs in released builds: download, media validation, ASR, and the Studio tools (summary, dissection, inspiration, draft) |
-| `worker-ts/tests/fixtures/` | Reviewed reference data for worker requests, prompts, and generated artifacts |
+| `worker/` | TypeScript worker for downloads, media validation, ASR, and Studio tools (summary, dissection, inspiration, draft) |
+| `worker/tests/fixtures/` | Reviewed reference data for worker requests, prompts, and generated artifacts |
 | `server/` | Fastify account, entitlement, and LLM-checkout service |
 | `contracts/` | Cross-language task and artifact contracts |
 | `deploy/` | Production runbook plus Nginx and systemd reference configs |

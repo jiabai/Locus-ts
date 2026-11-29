@@ -1,19 +1,19 @@
 # TypeScript worker 的 ASR 适配边界
 
-桌面端使用 `worker-ts/src/asr/` 准备模型和转写音频。`worker-ts/src/artifacts/` 写入文字稿，`worker-ts/src/tasks/` 管理任务清单。验收使用仓库内的音频、独立参考和逐平台基准。本文提到的 Python 文件与对照实验属于迁移记录。参见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)、[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)和[ASR 验证说明](../../scripts/asr-verification/README.md)。
+桌面端使用 `worker/src/asr/` 准备模型和转写音频。`worker/src/artifacts/` 写入文字稿，`worker/src/tasks/` 管理任务清单。验收使用仓库内的音频、独立参考和逐平台基准。本文提到的 Python 文件与对照实验属于迁移记录。参见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)、[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)和[ASR 验证说明](../../scripts/asr-verification/README.md)。
 
 ## 代码位置
 
 | 文件 | 职责 |
 | --- | --- |
-| `worker-ts/src/asr/index.ts` | 唯一公共入口：`createTranscriber`、`Transcriber`、`Transcript`、`ASRError` |
-| `worker-ts/src/asr/types.ts` | 转写接口、结果类型、闭集模型列表 |
-| `worker-ts/src/asr/errors.ts` | 稳定错误码与错误类 |
-| `worker-ts/src/asr/model-assets.ts` | 模型文件哈希、下载来源与目录约定（唯一事实来源） |
-| `worker-ts/src/asr/model-cache.ts` | 只读缓存定位与完整性校验 |
-| `worker-ts/src/asr/model-download.ts` | 模型准备：按需下载、进度、取消、原子提交 |
-| `worker-ts/src/asr/sensevoice.ts` | 唯一适配器：模型加载、VAD、分段、识别、结果转换 |
-| `worker-ts/src/asr/{fbank,cmvn,vad-online,vad-state,ctc,audio,config}.ts` | 前端、VAD 状态机、解码与配置解析 |
+| `worker/src/asr/index.ts` | 唯一公共入口：`createTranscriber`、`Transcriber`、`Transcript`、`ASRError` |
+| `worker/src/asr/types.ts` | 转写接口、结果类型、闭集模型列表 |
+| `worker/src/asr/errors.ts` | 稳定错误码与错误类 |
+| `worker/src/asr/model-assets.ts` | 模型文件哈希、下载来源与目录约定（唯一事实来源） |
+| `worker/src/asr/model-cache.ts` | 只读缓存定位与完整性校验 |
+| `worker/src/asr/model-download.ts` | 模型准备：按需下载、进度、取消、原子提交 |
+| `worker/src/asr/sensevoice.ts` | 唯一适配器：模型加载、VAD、分段、识别、结果转换 |
+| `worker/src/asr/{fbank,cmvn,vad-online,vad-state,ctc,audio,config}.ts` | 前端、VAD 状态机、解码与配置解析 |
 
 只有 `sensevoice.ts` 可以直接依赖 `onnxruntime-node`；任务流程只能依赖 `index.ts`。这两条都由
 `scripts/tests/asr-verification-assets.test.mjs` 静态守卫。推理等价性由
@@ -92,7 +92,7 @@ TypeScript worker 使用 `onnxruntime-node@1.29.0` 直接加载生产 `iic/Sense
 
 ## 模型准备
 
-`worker-ts/src/asr/model-download.ts` 的 `prepareModelCache` 是唯一的下载入口。
+`worker/src/asr/model-download.ts` 的 `prepareModelCache` 是唯一的下载入口。
 
 - **来源固定，完整性只认哈希。** Python 用 `modelscope` SDK 拉 `iic/SenseVoiceSmall-onnx`、
   VAD 仓库和 `iic/SenseVoiceSmall` 的 BPE 文件；TypeScript 不做 SDK 移植，直接请求 ModelScope
@@ -118,7 +118,7 @@ TypeScript worker 使用 `onnxruntime-node@1.29.0` 直接加载生产 `iic/Sense
 - **复用现有缓存。** 校验通过就直接返回，不发任何请求；用户已有的 `<根>/models/onnx` 不需要重新
   下载。损坏的缓存按「未下载」重下，不降级使用。
 
-`worker-ts/scripts/download-model.mjs` 是同一入口的命令行封装，用于预热缓存、离线安装和门禁/CI
+`worker/scripts/download-model.mjs` 是同一入口的命令行封装，用于预热缓存、离线安装和门禁/CI
 准备资产。
 
 ## 扩展与验证
@@ -140,4 +140,4 @@ CER 分别为 `23.64%` 与 `23.48%`，增量 `−0.159pp`（门槛 `0.5pp`）；
 静态依赖检查要求任务流程通过 ASR 公共接口调用模型。Windows x64 与 macOS Apple Silicon 的质量和打包验收条件见执行计划。
 不得通过假模型或模拟推理结果代替真实模型验证。
 
-固定音频的端到端检查见 `scripts/asr-verification/run.mjs`，包括两个语音样本的分段及文字、一个静音样本的错误码。模型下载失败与取消见 `worker-ts/tests/model-download.test.mjs`。文字稿写入和事务恢复分别见 `worker-ts/tests/transcript-artifacts.test.mjs` 和 `worker-ts/tests/task-transaction.test.mjs`。真实会话内的单段推理失败、释放后复用及 Rust 终止进程树需要独立验证。
+固定音频的端到端检查见 `scripts/asr-verification/run.mjs`，包括两个语音样本的分段及文字、一个静音样本的错误码。模型下载失败与取消见 `worker/tests/model-download.test.mjs`。文字稿写入和事务恢复分别见 `worker/tests/transcript-artifacts.test.mjs` 和 `worker/tests/task-transaction.test.mjs`。真实会话内的单段推理失败、释放后复用及 Rust 终止进程树需要独立验证。

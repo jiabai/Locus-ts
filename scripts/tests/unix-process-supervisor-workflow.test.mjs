@@ -34,7 +34,7 @@ test("runs native process fixtures with Node on macOS and Windows", async () => 
   assert.match(workflow, /uses:\s*dtolnay\/rust-toolchain@stable/);
   const cargoJob = workflow.slice(workflow.indexOf("  cargo-test:"));
   assert.match(cargoJob, /uses:\s*actions\/setup-node@v5/);
-  assert.match(cargoJob, /run:\s*npm ci --prefix worker-ts/);
+  assert.match(cargoJob, /run:[ \t]*npm ci --prefix worker[ \t]*\r?$/m);
   assert.doesNotMatch(workflow, /setup-python|APP_PROCESS_TEST_PYTHON|setup-uv/);
   assert.match(
     workflow,

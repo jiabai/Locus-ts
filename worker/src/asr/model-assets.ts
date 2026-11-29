@@ -83,7 +83,7 @@ export interface ModelAssetSource {
 
 /**
  * 「哪个缓存文件从哪个仓库的哪个路径来」。键必须与两个哈希表覆盖的文件完全一致，
- * 由 `worker-ts/tests/model-download.test.mjs` 断言，避免新增固定文件却忘了加下载来源。
+ * `worker/tests/model-download.test.mjs` 校验每个固定文件都有下载来源。
  * 顺序就是下载顺序：先小文件后大文件，落在同一个 staging 目录里。
  */
 export const MODEL_DOWNLOAD_SOURCES: Readonly<Record<string, ModelAssetSource>> = {

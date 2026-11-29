@@ -165,7 +165,7 @@ test("installer requires the TypeScript worker runtime and packages no Python", 
   const buildScript = readFileSync(buildInstallerPath, "utf8");
   const tauriConfig = readFileSync(join(repoRoot, "app", "src-tauri", "tauri.conf.json"), "utf8");
 
-  assert.match(buildScript, /worker-ts\/node_modules is missing/);
+  assert.match(buildScript, /worker\/node_modules is missing/);
   assert.match(buildScript, /prepareWorkerTsRuntime\(/);
   assert.doesNotMatch(buildScript, /pip install|ensurepip|Python runtime smoke test/);
   assert.doesNotMatch(buildScript, /"worker", "worker_core"/);

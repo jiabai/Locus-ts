@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// 把 `worker-ts/` 组装成发行包里的运行时目录：`resources/worker-ts/`。
+// 将 `worker/` 中的源码组装到发行包的 `resources/worker-ts/`。
 //
 // 已确认的产品决定是「随包 `deno.exe` + 外置 `node_modules`」，不做 `deno compile`
 // 单文件（编译产物内嵌的 `.node` 定位不到同目录的 `onnxruntime.dll`，会回退到系统旧版）。
@@ -172,7 +172,7 @@ export function runtimeNodeModulesFilter(nodeModulesRoot, devDependencies) {
  * `skills/` 是 `src/pipeline/draft-step.ts` 里按 `../../skills/` 定位的随包资产，必须同级。
  */
 export async function assembleWorkerTsRuntime({ repoRoot, destination, target, sourceRoot }) {
-  const from = sourceRoot ?? join(repoRoot, "worker-ts");
+  const from = sourceRoot ?? join(repoRoot, "worker");
   const configPath = join(from, DENO_CONFIG_NAME);
   if (!existsSync(configPath)) {
     throw new Error(`Could not find ${configPath}`);

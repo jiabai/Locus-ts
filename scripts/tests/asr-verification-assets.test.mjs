@@ -4,14 +4,14 @@ import { readFile, readdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { MODEL_DOWNLOAD_SOURCES, pinnedAssetHashes } from "../../worker-ts/src/asr/model-assets.ts";
+import { MODEL_DOWNLOAD_SOURCES, pinnedAssetHashes } from "../../worker/src/asr/model-assets.ts";
 import { validateReference } from "../asr-verification/src/reference.mjs";
 
 // 这些检查不加载模型。真实推理由 scripts/asr-verification/run.mjs 验证。
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const gateRoot = resolve(repositoryRoot, "scripts/asr-verification");
-const workerRoot = resolve(repositoryRoot, "worker-ts");
+const workerRoot = resolve(repositoryRoot, "worker");
 
 const readJson = async (...segments) =>
   JSON.parse(await readFile(resolve(gateRoot, ...segments), "utf8"));
@@ -19,7 +19,7 @@ const readJsonFile = async (filePath) => JSON.parse(await readFile(filePath, "ut
 
 test("production asset pins match the reviewed model file list", async () => {
   const {models} = await readJson("assets.json");
-  assert.equal(models.pinnedBy, "worker-ts/src/asr/model-assets.ts");
+  assert.equal(models.pinnedBy, "worker/src/asr/model-assets.ts");
   const hashes = pinnedAssetHashes();
   const paths = Object.keys(hashes).sort();
   assert.deepEqual(paths, Object.keys(MODEL_DOWNLOAD_SOURCES).sort());
@@ -36,14 +36,14 @@ test("runtime pins agree across worker package, assets and deno config", async (
   assert.equal(
     workerPackage.dependencies["onnxruntime-node"],
     gateAssets.engine.version,
-    "worker-ts 与门禁记录的 onnxruntime-node 版本必须一致",
+    "worker 与门禁记录的 onnxruntime-node 版本必须一致",
   );
   assert.equal(workerPackage.dependencies["onnxruntime-node"], "1.29.0",
     "onnxruntime-node 版本偏离 1.29.0 会改变低置信帧的 argmax，须重新生成全部 golden");
   assert.equal(
     gatePackage.dependencies?.["onnxruntime-node"],
     undefined,
-    "门禁必须复用 worker-ts 的依赖，不能再装一份原生库",
+    "门禁必须复用 worker 的 onnxruntime-node 依赖",
   );
   assert.equal(deno.nodeModulesDir, "manual",
     "Deno 需要 nodeModulesDir=manual 才能解析随包 node_modules");
@@ -73,7 +73,7 @@ test("the native runtime stays behind the ASR adapter", async () => {
   }
   assert.deepEqual(
     nativeUsers,
-    ["worker-ts/src/asr/sensevoice.ts"],
+    ["worker/src/asr/sensevoice.ts"],
     "只有 SenseVoice 适配器可以直接依赖 onnxruntime-node",
   );
 

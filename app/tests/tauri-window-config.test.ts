@@ -42,7 +42,7 @@ const desktopReleaseWorkflowPath = resolve(
   import.meta.dirname,
   "../../.github/workflows/desktop-release.yml",
 );
-const workerManifestPath = resolve(import.meta.dirname, "../../worker-ts/package.json");
+const workerManifestPath = resolve(import.meta.dirname, "../../worker/package.json");
 
 describe("Tauri desktop window configuration", () => {
   test("uses the custom macOS-style app chrome instead of the native titlebar", () => {
@@ -157,7 +157,7 @@ describe("Tauri desktop window configuration", () => {
     expect(script).not.toContain("Copy-SenseVoiceModelCache");
     expect(script).not.toContain("Require-DirectoryWithFiles");
     expect(script).toContain("prepareWorkerTsRuntime");
-    expect(script).toContain("worker-ts/node_modules is missing");
+    expect(script).toContain("worker/node_modules is missing");
     expect(script).not.toContain("copyWorkerRuntime");
     expect(script).not.toContain('join(repoRoot, "worker", "worker_core")');
     expect(script).not.toContain("findPythonExecutable");
@@ -223,7 +223,7 @@ describe("Tauri desktop window configuration", () => {
     expect(workflow).not.toContain("TAURI_SIGNING_PRIVATE_KEY");
     expect(workflow).not.toContain("APP_PYTHON_STANDALONE_URL");
     expect(workflow).toContain("APP_FFMPEG_ARCHIVE_URL");
-    expect(workflow).toContain("npm ci --prefix worker-ts");
+    expect(workflow).toMatch(/run:[ \t]*npm ci --prefix worker[ \t]*\r?$/m);
     expect(workflow).toContain("node scripts\\build-installer.mjs --target windows-x64 --skip-tauri-build");
     expect(workflow).not.toContain("shell: pwsh");
     expect(workflow).not.toContain("build-installer.ps1");

@@ -11,11 +11,11 @@
 - 受影响代码路径、文档事实来源或方案来源已 inspect。
 - 文档结构验证通过：`node scripts/validate-agents-docs.mjs --level ERROR`。
 - 涉及脚本、workflow、契约、脚本读取的源码或发布版本来源时，必须通过
-  `node --test scripts/tests/*.test.mjs`。先安装依赖，运行 `npm ci --prefix app` 和 `npm ci --prefix worker-ts`。
+  `node --test scripts/tests/*.test.mjs`。先安装依赖，运行 `npm ci --prefix app` 和 `npm ci --prefix worker`。
   `.github/workflows/scripts-ci.yml` 在 main 推送、pull request 和手动触发时，使用完整检出目录，在 Windows 与 macOS 上用 Node.js 24 执行脚本、契约测试和文档校验。托管结果需在提交后核实。
 - touched active ExecPlan 的 Progress、Decision Log 和验证记录已更新。
 - 架构、安全、流程、运行时 contract 或导出行为变化已同步到 durable docs。
-- 修改 worker 至少运行覆盖受影响路径的测试。发行版 TypeScript worker 的检查命令为 `npm --prefix worker-ts run typecheck` 和 `npm --prefix worker-ts test`。工作间测试使用已提交的固定样本，变更预期输出时按 [worker 开发说明](../worker-ts/README.md) 复核差异。修改 ASR 实现或模型资产时，按 [ASR 验证说明](../scripts/asr-verification/README.md) 运行模型验证。
+- 修改 worker 至少运行覆盖受影响路径的测试。发行版 TypeScript worker 的检查命令为 `npm --prefix worker run typecheck` 和 `npm --prefix worker test`。工作间测试使用已提交的固定样本，变更预期输出时按 [worker 开发说明](../worker/README.md) 复核差异。修改 ASR 实现或模型资产时，按 [ASR 验证说明](../scripts/asr-verification/README.md) 运行模型验证。
 - 涉及 app/UI 的改动必须至少运行 lint、typecheck 或 build 中的一项。
 - 涉及 `server/**` 或生产部署资产的改动必须通过完整 server 测试、TypeScript build、迁移/
   preflight/restore smoke，并以 `.github/workflows/server-ci.yml` 的托管结果作为广泛发布证据；

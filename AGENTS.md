@@ -9,7 +9,7 @@
 Locus 将公开或已授权的视频链接、本地音视频和网页保存为本地笔记。视频任务可复用平台字幕或在本机转写，网页任务提取正文。新建媒体笔记会使用文字稿节选生成标题。工作间的要点总结、文字稿解剖、启发灵感和生成文字稿在用户确认后调用所选供应商。托管调用使用账号额度，自带密钥调用使用用户的供应商配置。
 
 - 桌面端：Tauri + React + TypeScript（`app/`）
-- 发行版 worker 使用 Deno 和 TypeScript（`worker-ts/`）。桌面契约 v13 的新任务与模型准备仅接受 ONNX。开发测试直接读取仓库内的契约和固定样本。
+- 发行版 worker 使用 Deno 和 TypeScript（`worker/`）。桌面契约 v13 的新任务与模型准备仅接受 ONNX。开发测试直接读取仓库内的契约和固定样本。
 - 服务端：Fastify + SQLite（`server/`），负责账号、激活码月费、LLM 结账与额度
 
 ## 目录地图
@@ -17,8 +17,8 @@ Locus 将公开或已授权的视频链接、本地音视频和网页保存为�
 | 路径 | 职责 | 纳入 git |
 | --- | --- | --- |
 | `app/` | Tauri + React + TypeScript 桌面客户端 | 是 |
-| `worker-ts/` | 发行版 worker。`src/cli.ts` 和 `src/protocol/` 处理命令与协议，`src/pipeline/` 编排任务，`src/sources/` 和 `src/media/` 处理链接与媒体，`src/asr/` 管理 ONNX 模型与识别，`src/web/` 校验网页正文，`src/tasks/` 和 `src/artifacts/` 保存清单与产物，`src/ai/` 实现工作间工具、标题、文字稿整理和模型连接测试。存储迁移通过 `src/storage-validation-main.ts` 校验数据。见 [worker 开发说明](worker-ts/README.md)。 | 是 |
-| `worker-ts/tests/fixtures/` | 工作间提示词、请求和产物的固定样本。来源及更新方法见 [worker 开发说明](worker-ts/README.md)。 | 是 |
+| `worker/` | 发行版 worker。`src/cli.ts` 和 `src/protocol/` 处理命令与协议，`src/pipeline/` 编排任务，`src/sources/` 和 `src/media/` 处理链接与媒体，`src/asr/` 管理 ONNX 模型与识别，`src/web/` 校验网页正文，`src/tasks/` 和 `src/artifacts/` 保存清单与产物，`src/ai/` 实现工作间工具、标题、文字稿整理和模型连接测试。存储迁移通过 `src/storage-validation-main.ts` 校验数据。见 [worker 开发说明](worker/README.md)。 | 是 |
+| `worker/tests/fixtures/` | 工作间提示词、请求和产物的固定样本。来源及更新方法见 [worker 开发说明](worker/README.md)。 | 是 |
 | `server/` | Fastify 账号/额度/LLM 结账服务 | 是 |
 | `site/` | Astro 营销站。版本号唯一来源是 `site/src/consts.ts` 的 `LATEST_VERSION`，构建用 `npm --prefix site run build` | 否 |
 | `video/` | Remotion 宣传视频工程（`promo-video`、`remotion-video1`） | 否 |
@@ -36,35 +36,35 @@ Locus 将公开或已授权的视频链接、本地音视频和网页保存为�
 
 ## 常用命令
 
-- 安装依赖：`npm ci --prefix app`、`npm ci --prefix worker-ts`、`npm ci --prefix server`。
+- 安装依赖：`npm ci --prefix app`、`npm ci --prefix worker`、`npm ci --prefix server`。
 - 前端检查：`npm --prefix app test`、`npm --prefix app run lint`、`npm --prefix app run build`
 - 服务端检查：`npm --prefix server test`、`npm --prefix server run build`
 - Rust 检查：`cargo test --manifest-path app/src-tauri/Cargo.toml`
 - 脚本与契约检查：`node --test scripts/tests/*.test.mjs`
 - 文档治理：`node scripts/validate-agents-docs.mjs --level ERROR`，查看警告可用 `--level WARN`。
 - 打包冒烟：`npm --prefix app run tauri -- build --no-bundle`
-- ASR 门禁：`node --experimental-strip-types scripts/asr-verification/run.mjs --cache-dir <模型缓存目录>`，直接跑生产代码 `worker-ts/src/asr`，用固定 fixture、模型哈希与逐平台 golden 判定；改 ASR 代码或模型资产后必须复跑。说明见 `scripts/asr-verification/README.md`。
-- TypeScript worker：`npm --prefix worker-ts run typecheck`、`npm --prefix worker-ts test`（不需要模型）。
-- worker-ts 发行包运行时由 `node scripts/build-worker-ts.mjs <目标目录> <deno 可执行文件> <缓存目录> [windows-x64|macos-arm64]` 组装。`scripts/build-installer.mjs` 自动调用此入口。Windows 构建机需安装带 x64 可再发行运行库的 Visual Studio C++ Build Tools。构建时从 `VCToolsRedistDir` 或 Visual Studio 默认工具集复制 DLL，用随包 Deno 核验 ONNX 和 VC++ 模块的实际加载路径，并运行来源解析协议测试。
+- ASR 门禁：`node --experimental-strip-types scripts/asr-verification/run.mjs --cache-dir <模型缓存目录>`，直接跑生产代码 `worker/src/asr`，用固定 fixture、模型哈希与逐平台 golden 判定；改 ASR 代码或模型资产后必须复跑。说明见 `scripts/asr-verification/README.md`。
+- TypeScript worker：`npm --prefix worker run typecheck`、`npm --prefix worker test`（不需要模型）。
+- `scripts/build-installer.mjs` 调用 `scripts/build-worker-ts.mjs`，将 `worker/` 组装到发行包的 `resources/worker-ts/`。Windows 构建机需安装带 x64 可再发行运行库的 Visual Studio C++ Build Tools。构建时从 `VCToolsRedistDir` 或 Visual Studio 默认工具集复制 DLL，用随包 Deno 核验 ONNX 和 VC++ 模块的实际加载路径，并运行来源解析协议测试。
 
-`npm --prefix app test` 使用 Vitest 串行运行 `app/src/` 与 `app/tests/` 中的测试文件。worker 用例位于 `worker-ts/tests/`。完整验证条件见 `docs/EXECUTION_GATES.md`。
+`npm --prefix app test` 使用 Vitest 串行运行 `app/src/` 与 `app/tests/` 中的测试文件。worker 用例位于 `worker/tests/`。完整验证条件见 `docs/EXECUTION_GATES.md`。
 
 ## 核心信念
 
 1. **本地优先**：视频、音频、文字稿、模型缓存与本地历史默认留在用户本机。
 2. **处理阶段可见**：界面按来源显示进度。媒体任务显示下载或导入、字幕处理或语音识别及标题生成；网页任务显示提取与保存。工作间工具另行显示生成进度与结果。
 3. **安装包轻量**：安装包不得内置 ASR 权重、LLM key、云端 LLM 模型或用户私有配置；核心本地 ASR 模型仅在用户提交已验证任务且所选模型缺失时按需下载到 app-local data，启动时不得自动下载。模型版本、缓存、下载进度、取消、失败降级与离线行为必须在产品与 worker 中显式处理。
-4. **代码边界**：worker 运行期不得跨目录 import 本仓库的其他模块，尤其不得 import `server/` 的代码。发行版工作间能力由 `worker-ts/src/ai/` 与 `worker-ts/src/pipeline/` 维护。
+4. **代码边界**：worker 运行期不得跨目录 import 本仓库的其他模块，尤其不得 import `server/` 的代码。发行版工作间能力由 `worker/src/ai/` 与 `worker/src/pipeline/` 维护。
 5. **安全边界**：只处理公开、自有或已授权视频，不绕过平台登录墙、访问控制、CAPTCHA、版权或隐私限制；account 服务不得接收视频/音频/文字稿/洞察/cookie/模型缓存/本地历史内容；真实 `.env`、SQLite、备份、日志、模型缓存、产物与密钥一律不进 git。
 
 ## 约束机制
 
 - 模式：`linter+agents`
-- 配置：`worker-ts/tsconfig.json`
+- 配置：`worker/tsconfig.json`
 
 代码风格：
 
-- Worker TypeScript 由 `npm --prefix worker-ts run typecheck` 检查。
+- Worker TypeScript 由 `npm --prefix worker run typecheck` 检查。
 - TypeScript 由 `npm --prefix app run lint` 检查，内含 `tsc --noEmit` 与 `scripts/check-i18n-literals.mjs`。
 - 提交信息用英文 conventional commits（如 `fix(server): ...`）。
 

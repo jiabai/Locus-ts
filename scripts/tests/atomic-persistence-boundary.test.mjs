@@ -7,12 +7,12 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const productionOwners = [
-  "worker-ts/src/artifacts/transcript-artifacts.ts",
-  "worker-ts/src/ai/artifacts.ts",
-  "worker-ts/src/pipeline/insight-retry.ts",
-  "worker-ts/src/pipeline/draft-step.ts",
-  "worker-ts/src/pipeline/transcript-polish-step.ts",
-  "worker-ts/src/tasks/note-title-store.ts",
+  "worker/src/artifacts/transcript-artifacts.ts",
+  "worker/src/ai/artifacts.ts",
+  "worker/src/pipeline/insight-retry.ts",
+  "worker/src/pipeline/draft-step.ts",
+  "worker/src/pipeline/transcript-polish-step.ts",
+  "worker/src/tasks/note-title-store.ts",
   "app/src-tauri/src/task_manifest/storage.rs",
   "app/src-tauri/src/transcript_detail/edit_storage.rs",
   "app/src-tauri/src/transcript_detail/segments.rs",

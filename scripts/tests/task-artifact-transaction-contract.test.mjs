@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   ALLOWED_DESTINATIONS, ARTIFACT_KEY_BY_RELATIVE_PATH, INTERNAL_PARENTS,
   JOURNAL_FILE_NAME, SCHEMA_VERSION,
-} from "../../worker-ts/src/artifacts/task-transaction.ts";
+} from "../../worker/src/artifacts/task-transaction.ts";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 

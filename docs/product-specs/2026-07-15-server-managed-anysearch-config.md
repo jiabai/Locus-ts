@@ -11,7 +11,7 @@ Locus obtains search tools for draft generation through the AnySearch MCP server
 - Admin Web writes the singleton record in the database. Server startup reads the encryption key from its environment.
 - The `/api/desktop/anysearch/checkout` contract is unchanged: it returns `{ mcp_url, api_key }` with `api_key: null` for anonymous. When no anysearch record exists (or its URL is empty), checkout still returns `400 ANYSEARCH_CONFIG_MISSING`.
 - Checkout reads the live store record per request, so an admin save takes effect immediately without a server restart.
-- The TypeScript worker uses `APP_ANYSEARCH_SOURCE=server` and reads the configuration through [its MCP client](../../worker-ts/src/ai/workspace/mcp-client.ts).
+- The TypeScript worker uses `APP_ANYSEARCH_SOURCE=server` and reads the configuration through [its MCP client](../../worker/src/ai/workspace/mcp-client.ts).
 
 ## Security Boundary
 

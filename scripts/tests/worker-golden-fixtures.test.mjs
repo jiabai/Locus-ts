@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-// 执行结果由 worker-ts 的各功能测试与 JSON 逐项比较。这里保存退役时的独立基准，
+// worker 的各功能测试把执行结果与 JSON 逐项比较。这里保存退役时的独立基准，
 // 避免兼容性测试通过空数组或随实现一同改写的期望值。忽略 JSON 缩进与文件换行。
 const frozen = {
   "bilibili": "840030749b7c6f5dfb32a3df7686da813a48897cbec49e17b859e4c1235bf167",
@@ -33,7 +33,7 @@ const frozen = {
 
 for (const [name, digest] of Object.entries(frozen)) {
   test(`preserves the frozen ${name} reference cases`, async () => {
-    const path = new URL(`../../worker-ts/tests/fixtures/${name}-golden.json`, import.meta.url);
+    const path = new URL(`../../worker/tests/fixtures/${name}-golden.json`, import.meta.url);
     const normalized = JSON.stringify(JSON.parse(await readFile(path, "utf8")));
     assert.equal(createHash("sha256").update(normalized).digest("hex"), digest);
   });

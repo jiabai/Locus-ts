@@ -175,7 +175,7 @@ fn webpage_cross_language_journals_recover_real_process_interruptions() {
         super::transaction::interrupt_article_commit_for_test(&task);
         unreachable!();
     }
-    let helper = "worker-ts/tests/helpers/web-storage-interop.mjs";
+    let helper = "worker/tests/helpers/web-storage-interop.mjs";
     let root = output_root();
     let task = write_task(&root, "web-interop", &manifest("web-interop"));
     let original_text = fs::read(task.join("article/article.txt")).unwrap();

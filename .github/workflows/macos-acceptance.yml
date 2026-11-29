@@ -48,7 +48,7 @@ jobs:
         run: npm ci --prefix app
 
       - name: Install worker dependencies
-        run: npm ci --prefix worker-ts
+        run: npm ci --prefix worker
 
       - name: Build isolated system WebView host and test native protocol
         run: |

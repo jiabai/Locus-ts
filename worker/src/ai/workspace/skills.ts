@@ -2,7 +2,7 @@
 //
 // 对应 `agent_runtime.extensions.skills`：`SKILL.md` 的 frontmatter 只把 name 与
 // description 放进 system 提示词的技能清单，模型需要时再用 `Skill` 工具加载全文。
-// 技能文件随 worker-ts 一起分发，不依赖 Python 包目录。
+// 技能文件随 TypeScript worker 一起分发。
 import {readdir, readFile, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {parse} from 'yaml';

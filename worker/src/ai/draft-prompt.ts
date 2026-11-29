@@ -1,7 +1,7 @@
 // 草稿生成的两份提示词。
 //
 // 提示词与 tests/fixtures/draft-golden.json 逐字比较，包括换行、标点与反引号。
-// 修改预期文案时，按 worker-ts/README.md 的固定样本更新步骤核对差异与摘要。
+// 修改预期文案时，按 worker/README.md 的固定样本更新步骤核对差异与摘要。
 import {draftPlatformLabel} from './draft-platform.ts';
 import {formatPreferenceSnapshotForPrompt} from './preference-snapshot.ts';
 import type {PreferenceSnapshot} from './preference-snapshot.ts';

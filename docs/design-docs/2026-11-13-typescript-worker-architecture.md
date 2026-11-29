@@ -1,6 +1,6 @@
 # TypeScript worker 架构
 
-桌面宿主使用随包 Deno 运行 `worker-ts/`，遵循 desktop-worker 契约 v13。兼容性测试读取仓库内的契约与固定样本。本文提到的 Python 文件均来自迁移时的 v12 实现，其源码可从提交 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 查阅。模型范围、各平台验收进度和 ASR 接口分别见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)、[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)与[适配边界](2026-11-13-typescript-worker-asr-boundary.md)。
+仓库源码位于 `worker/`，组装到 `resources/worker-ts/` 后由桌面宿主通过随包 Deno 启动，遵循 desktop-worker 契约 v13。兼容性测试读取仓库内的契约与固定样本。本文提到的 Python 文件均来自迁移时的 v12 实现，其源码可从提交 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 查阅。模型范围、各平台验收进度和 ASR 接口分别见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)、[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)与[适配边界](2026-11-13-typescript-worker-asr-boundary.md)。
 
 ## 架构图
 
@@ -129,7 +129,7 @@ flowchart TB
 
 ## 媒体准备
 
-`worker-ts/src/media/` 负责把用户选中的文件变成任务可用的产物，对应
+`worker/src/media/` 负责把用户选中的文件变成任务可用的产物，对应
 `worker/worker_core/{media,media_preparation}.py` 的本地分支：
 
 - **命令执行**（`command.ts`）：`spawn` 直起进程、不经 shell，收集 stdout/stderr，超时返回
@@ -150,12 +150,12 @@ flowchart TB
 
 ## URL 下载器内核
 
-`worker-ts/src/media/` 另有四个模块，对应 `worker_core/{media,subtitles,media_preparation}.py`
+`worker/src/media/` 另有四个模块，对应 `worker_core/{media,subtitles,media_preparation}.py`
 中不依赖平台网络行为的确定性部分：
 
 - **命令与判定**（`ytdlp.ts`）：构造 yt-dlp 参数、判定 YouTube 链接与三平台 host 后缀、分类下载失败、
   清洗错误正文里的签名 URL 与 cookie 提示。命令前缀由调用方注入官方独立可执行文件路径；
-  测试逐项比对参数、失败码与清洗结果。[下载器测试样本](../../worker-ts/tests/fixtures/downloader-golden.json)
+  测试逐项比对参数、失败码与清洗结果。[下载器测试样本](../../worker/tests/fixtures/downloader-golden.json)
 - **字幕解析**（`subtitles.ts`）：SRT/VTT 分块、语言优先序、滚动去重、标签与内联时间戳清洗；
   HTML5 实体解码交给 `entities@6.0.0`，不在仓库内复制标准库的实体表。
 - **产物定位**（`download-output.ts`）：按修改时间、稳定 ID、下载 stdout 与快照差异定位视频文件；
@@ -187,7 +187,7 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
 
 - 媒体准备和转写依次发出以下进度值。
   `18 → 34 → 48 → 58 → 58 → 68`，字幕分支以 `subtitle.detect.found(68)` 收尾。
-  测试覆盖 10 个媒体准备场景与 13 个语言标签规范化用例。[媒体准备测试样本](../../worker-ts/tests/fixtures/url-media-golden.json)
+  测试覆盖 10 个媒体准备场景与 13 个语言标签规范化用例。[媒体准备测试样本](../../worker/tests/fixtures/url-media-golden.json)
 - 下载器可执行文件通过契约 `env.ytdlpPath=APP_YTDLP_PATH` 注入，回落到
   `<项目根>/bin/<平台资产名>`；缺失即固定 `VIDEO_DOWNLOAD_FAILED`，不回退系统 Python。
 - 三平台 fallback 全部接通：`createFallbackStrategies` 只返回已提供的实现，
@@ -196,12 +196,12 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
 - 小红书字幕探测默认指向真实实现（`downloadXiaohongshuSubtitle`），内部把网络与解析失败
   收敛成「没有字幕」；调用方仍可注入替身。
 - 抖音传输层的模块划分与验收见下一节。
-- 真实全链冒烟在 `worker-ts/tests/url-pipeline.test.mjs`：假 yt-dlp + 真实
+- `worker/tests/url-pipeline.test.mjs` 使用 yt-dlp 测试替身和真实的
   ffmpeg/ffprobe + 假转写器，覆盖 ASR 分支、字幕分支、下载失败与非法请求。
 
 ## 抖音传输层
 
-`worker-ts/src/sources/douyin/` 复现 `worker_core/douyin/` 与 `douyin_fallback.py`，
+`worker/src/sources/douyin/` 复现 `worker_core/douyin/` 与 `douyin_fallback.py`，
 `src/download-reliability.ts` 复现 `download_reliability.py`，供后续平台共用：
 
 - **`source.ts`**：从分享文案或链接里取 AWEME ID（`modal_id` / `aweme_id` / `video|note` /
@@ -220,13 +220,13 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
   把 `DouyinFallbackError.code` 与 `BilibiliFallbackError.code` 原样映射成 stderr 的
   `CODE: 文案`。
 
-验收时，`worker-ts/tests/douyin.test.mjs` 读取并比对已提交的解析和下载样本。
-`worker-ts/tests/douyin-transport.test.mjs` 用本机 HTTP 服务验证 Cookie 透传、Range 续传
+验收时，`worker/tests/douyin.test.mjs` 读取并比对已提交的解析和下载样本。
+`worker/tests/douyin-transport.test.mjs` 用本机 HTTP 服务验证 Cookie 透传、Range 续传
 与停滞保留 `.part`，不触公网。
 
 ## B 站传输层
 
-`worker-ts/src/sources/bilibili/` 复现 `worker_core/bilibili/` 与 `bilibili_fallback.py`：
+`worker/src/sources/bilibili/` 复现 `worker_core/bilibili/` 与 `bilibili_fallback.py`：
 
 - **`source.ts`**：纯 BV/av、普通视频链接与 `b23.tv` 短链（最多 5 层，`http` 失败换 `https`）；
   番剧/影视/课程/纪录片入口与非 `http(s)` scheme 明确拒绝；`p` 参数按 `int()` 语义取分 P。
@@ -244,12 +244,12 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
 - **装配**：`platform-strategies.ts` 注册 B 站，合并复用主路径 runner
   （`FallbackDownloadContext.runner`）。
 
-验收时，`worker-ts/tests/bilibili.test.mjs` 读取解析、选择、解码、合并与完整下载场景的样本并逐项比对。`worker-ts/tests/bilibili-transport.test.mjs`
+验收时，`worker/tests/bilibili.test.mjs` 读取解析、选择、解码、合并与完整下载场景的样本并逐项比对。`worker/tests/bilibili-transport.test.mjs`
 用本机 HTTP 服务验证正文上限、Range 续传与忽略 Range 的回退。
 
 ## 小红书传输层
 
-`worker-ts/src/sources/xiaohongshu/` 复现 `worker_core/xiaohongshu/` 与 `xiaohongshu_fallback.py`：
+`worker/src/sources/xiaohongshu/` 复现 `worker_core/xiaohongshu/` 与 `xiaohongshu_fallback.py`：
 
 - **`url.ts`**：`urllib.parse` 语义的最小复刻。`new URL` 会把主机名小写化、丢尾随点，
   而 `source_url` 要写回用户原始输入；`parse_qs` 还会丢掉空值再取第一个。这两点必须保留。
@@ -270,13 +270,13 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
 
 固定样本覆盖 22 个输入解析、8 个页面状态、9 个解码、
 16 个初始状态与 JS 改写、8 组候选流、13 个字幕语言、9 个字幕选择、8 个完整下载与
-4 个字幕探测场景，`worker-ts/tests/xiaohongshu.test.mjs` 逐项比对；
-`worker-ts/tests/xiaohongshu-transport.test.mjs` 用本机 HTTP 服务验证 Cookie 透传、Range 续传、
+4 个字幕探测场景，`worker/tests/xiaohongshu.test.mjs` 逐项比对；
+`worker/tests/xiaohongshu-transport.test.mjs` 用本机 HTTP 服务验证 Cookie 透传、Range 续传、
 忽略 Range 的重下、字幕主机白名单与停滞保留 `.part`。
 
 ## 协议入口
 
-`worker-ts/src/protocol/` 与 `src/cli.ts` 复现宿主与 worker 之间的线协议，常量全部来自
+`worker/src/protocol/` 与 `src/cli.ts` 复现宿主与 worker 之间的线协议，常量全部来自
 `contracts/desktop-worker-contract.json`：
 
 - CLI 把任务和模型进度分别以 `APP_PROGRESS `、`APP_MODEL_DOWNLOAD ` 前缀写入 stderr，并将终态结果作为一行 UTF-8 JSON 写入 stdout。
@@ -298,7 +298,7 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
 
 ## AI 生成
 
-`worker-ts/src/ai/` 分三层：调用层（凭证、请求、错误分类、工具循环）、生成层（提示词、输出语言、
+`worker/src/ai/` 分三层：调用层（凭证、请求、错误分类、工具循环）、生成层（提示词、输出语言、
 分块、agent、产物写入）与检索工作间（`src/ai/workspace/`）。六条生成链全部实现；草稿链所需的
 streamable-http MCP 客户端、技能渐进式披露与计划状态注入使用官方 SDK 与 `yaml`，不再依赖 Python
 `agent_runtime`。
@@ -324,7 +324,7 @@ resolveInsightLlmConfig ──┬─ BYOK：APP_LLM_* ────────�
   工具结果溢出文件、模型回退没有被任何 agent 使用，不移植。
 - **生成层以 Python 渲染结果为基准**：三语语义表（`output-language.ts`）、分块（`transcript-chunks.ts`，
   按码点计长、给字节偏移与 `sha256`）、导图/摘要提示词（`prompts.ts`）都与 Python 逐字节/逐字段比对
-  （golden fixture 在 `worker-ts/tests/fixtures/`）。这些内容用户能直接看到——提示词决定输出语言，
+  （golden fixture 在 `worker/tests/fixtures/`）。这些内容用户能直接看到——提示词决定输出语言，
   分块偏移决定「来源片段」指向哪里——靠代码审阅看不出差异。
 - **要点总结 agent**（`summary-agent.ts`）：一次运行两段交付。交出导图后换工具集并追加摘要任务，
   再交摘要即结束；非法导图会被退回重交（工具返回错误文本，循环继续），纯文本回复会被点名催促，
@@ -400,7 +400,7 @@ flowchart TD
   结果行的阶段是 `title_generating`，清单 `status` 不变。
 - **检索工作间**：`src/ai/workspace/mcp-client.ts` 用官方 `@modelcontextprotocol/sdk` 连
   anysearch 的 streamable-http 端点，`tools/list` 返回的工具按服务端顺序放在工具集最前面；
-  `skills.ts` 用 `yaml` 解析随包 `worker-ts/skills/viral-writer/SKILL.md` 的 frontmatter，
+  `skills.ts` 用 `yaml` 解析随包技能文件的 frontmatter，源码位于 `worker/skills/viral-writer/SKILL.md`，
   生成技能清单与 `Skill` 工具；`planning.ts` 复现 `write_todos`、计划状态与最多两次完成否决。
   两个 hook 通过 `onChatRequest` 用各自的注释哨兵整段替换 system 消息，不随轮数累积。
   `submit_draft` 是唯一正文写入面；模型、MCP 与 checkout 的异常统一收敛成
@@ -411,7 +411,7 @@ flowchart TD
 
 ## 任务存储与本地任务管线
 
-`worker-ts/src/tasks/` 与 `worker-ts/src/pipeline/local-media.ts` 复现
+`worker/src/tasks/` 与 `worker/src/pipeline/local-media.ts` 复现
 `worker_core/task_store.py` 与 `pipeline_runtime/orchestration.py` 的本地管线。
 同一套任务存储现在还有网页（`web_page`）与 URL（`url`）两种来源，下面先说已接通的本地管线：
 
@@ -453,11 +453,11 @@ identifySource(url)
 - 稳定 ID 上限 80 字符，分 P 后缀先占位；当前四平台 ID 上限 24 位，截断分支只是守住目录名长度。
 - URL 清单**不写 `source_kind`**（Python 也不写）；读回时缺失、`null` 与显式 `"url"` 都按 URL 处理，
   老清单因此能继续打开。URL 任务允许 `note_title`，产物路径用默认 `media/video.mp4`。
-- URL 任务测试逐字节比对 5 组身份的完整清单文本，并核对 20 个来源字段正反例。[URL 任务样本](../../worker-ts/tests/fixtures/url-task-golden.json)
+- URL 任务测试逐字节比对 5 组身份的完整清单文本，并核对 20 个来源字段正反例。[URL 任务样本](../../worker/tests/fixtures/url-task-golden.json)
 
 ## 产物写入
 
-产物写入落在 `worker-ts/src/artifacts/`，沿用现有原子提交与事务恢复规则，不重新设计存储格式：
+`worker/src/artifacts/` 按现有存储格式写入产物，执行原子提交与事务恢复规则。
 
 - `atomic-file.ts`：同目录 staging → fsync → 目标校验 → `rename` → 目录 fsync。失败一律收敛成不含
   路径的 `AtomicFileCommitError`（异常消息会进日志，不能带用户路径）。目标或其父目录是符号链接时拒止；
@@ -482,22 +482,22 @@ identifySource(url)
 ## 验证记录
 
 - 发行目标为 Windows x64 与 macOS Apple Silicon。Windows 使用随包 Deno 2.9.1 加载 `onnxruntime-node@1.29.0` 和同目录下的五个 VC++ DLL。构建检查读取实际加载路径。2026-11-14 的 Windows 测量中，零张量推理数值与八条端到端文本在 Deno 和 Node 下相同。macOS Apple Silicon 仍需验证打包后的原生依赖及桌面应用启动。
-- `worker-ts/src/asr/` 直接加载 `model_quant.onnx` 与 FSMN VAD ONNX。Python 与 Node 已比对推理、CTC 解码、前端、VAD 缓存和分段时间戳。八个真实音频窗口相对独立 Paraformer 参考文本的 CER 增量为 −0.159 个百分点，验收上限为 0.5 个百分点。仓库内的固定样本由 `scripts/asr-verification/` 验证。
-- URL 下载器内核已落地在 `worker-ts/src/media/{ytdlp,subtitles,download-output,download}.ts`：命令参数、
+- `worker/src/asr/` 直接加载 `model_quant.onnx` 与 FSMN VAD ONNX。Python 与 Node 已比对推理、CTC 解码、前端、VAD 缓存和分段时间戳。八个真实音频窗口相对独立 Paraformer 参考文本的 CER 增量为 −0.159 个百分点，验收上限为 0.5 个百分点。仓库内的固定样本由 `scripts/asr-verification/` 验证。
+- URL 下载器的实现位于 `worker/src/media/{ytdlp,subtitles,download-output,download}.ts`，负责命令参数、
   YouTube 判定与失败分类、字幕解析、产物定位与下载编排均有 Python 生产源码生成的跨语言基准；真实官方
   `yt-dlp.exe` 进程下载一条 788493 字节的公开 mp4 成功。URL 任务管线与三平台传输层已全部接入，
   2026-11-16 的三平台真实公网冒烟显示：B 站与带分享令牌的小红书两侧产物逐字节相同，
   抖音两侧同为间歇可用；不带 `xsec_token` 的小红书链接两侧同为 `XHS_NOTE_NOT_FOUND`，
   详见 gaps「真实公网冒烟结果」。
-- 媒体准备已落地在 `worker-ts/src/media/`：真实 ffmpeg 生成的 44.1 kHz 立体声 WAV 与 120p MP4 均能被
+- 媒体准备由 `worker/src/media/` 实现。ffmpeg 生成的 44.1 kHz 立体声 WAV 与 120p MP4 均能被
   归一化成 16 kHz 单声道 PCM WAV 并原子落盘，产物可直接喂给真实转写器；错误码与流校验按契约实测，
   已接入本地任务管线（`--process-local-media-stdin`）。
-- 协议入口已落地在 `worker-ts/src/protocol/` 与 `src/cli.ts`：前缀、契约版本、进度事件表与
+- 协议入口位于 `worker/src/protocol/` 与 `worker/src/cli.ts`。前缀、契约版本、进度事件表与
   `contracts/desktop-worker-contract.json`、Python 进度注册表逐项比对；`--download-asr-model` 与
   `--process-local-media-stdin` 与 `--retry-insights-stdin` 均已在真实环境下跑通
   （stderr 事件 + stdout 单行结果 + 退出码），stdin 上限与非法输入语义按 Python 实现。
   六个 stdin 模式与 `--download-asr-model` 均已注册并跑通；结构化诊断事件仍由 Rust 侧从 stderr 汇总。
-- 产物写入已落地在 `worker-ts/src/artifacts/`：原子文件、多文件事务与文字稿产物均有单测，并用崩溃注入
+- `worker/src/artifacts/` 的测试覆盖原子文件、多文件事务与文字稿产物，并用崩溃注入
   验证回滚与提交后清理；与 Python 双向互读 journal 的实测见执行计划。`task.json` 的内容构造已随任务
   存储落地，TypeScript 写出的清单可被 Python 的 `load_task_manifest` 完整读回，反之亦然。
 - 「本地文件 → 文字稿 → 清单」与「已转写任务 → 导图 + 摘要 / 启发灵感 / 笔记标题 / 整理稿 /

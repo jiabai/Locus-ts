@@ -26,4 +26,4 @@
 
 - 直接执行真实工具与 hook 验证交付顺序、产物与语言规范化；真实 LLM 冒烟验证完整 agent 循环和逐调用计费。
 - 覆盖无效脑图重试、提前普通回复、agent 错误、缺失交付物、服务端逐调用 checkout 及失败错误码。
-- 桌面 worker 通过 `npm --prefix worker-ts run typecheck` 和 `npm --prefix worker-ts test`，覆盖总结重试、产物合并、原子写入与输出语言。
+- 桌面 worker 通过 `npm --prefix worker run typecheck` 和 `npm --prefix worker test`，覆盖总结重试、产物合并、原子写入与输出语言。

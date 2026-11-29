@@ -8,7 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {readWavMono16, SAMPLE_RATE} from '../../../worker-ts/src/asr/audio.ts';
+import {readWavMono16, SAMPLE_RATE} from '../../../worker/src/asr/audio.ts';
 
 const [corpusDir, outputDir] = process.argv.slice(2);
 if (!corpusDir || !outputDir || process.argv.length !== 4) {

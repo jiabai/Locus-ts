@@ -1,6 +1,6 @@
 # Worker TypeScript 重写待验证事项
 
-产品要求见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`，实施和验收见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md`。本文记录迁移时的对照实验及平台验收缺口。下文出现的 Python 探针和测试名称用于追溯原始结果。当前复测使用 [worker 测试](../../../worker-ts/README.md) 和 [ASR 验证程序](../../../scripts/asr-verification/README.md)。
+产品要求见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`，实施和验收见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md`。本文记录迁移时的对照实验及平台验收缺口。历史记录中的 Python 探针、测试名称和 `worker-ts/` 源码路径用于追溯原始结果。当前复测使用 [worker 测试](../../../worker/README.md) 和 [ASR 验证程序](../../../scripts/asr-verification/README.md)。
 
 ## ASR 实现方案
 
@@ -193,8 +193,8 @@ Rust 监督进程下的启动、取消与进程树行为也待验证。证据 `w
 
 尚未完成：macOS arm64 的 golden 未生成（`golden/` 目前只有 `win32-x64`，缺失会明确失败而
 不回退）；门禁尚未接入 CI workflow（逐平台 golden 仍需评审；CI 内的模型准备现在可用
-`worker-ts/scripts/download-model.mjs` 解决，实测下载 242 MB 约 13 秒，但尚未接入缓存策略）；
-`worker-ts` 目前有 ASR、产物写入、协议入口、媒体准备、任务存储、AI 生成与检索工作间七块：「本地文件 → 文字稿 →
+`worker/scripts/download-model.mjs` 准备缓存，实测下载 242 MB 约 13 秒，尚未接入缓存策略）；
+`worker/` 中有 ASR、产物写入、协议入口、媒体准备、任务存储、AI 生成与检索工作间七块：「本地文件 → 文字稿 →
 清单」已端到端跑通（见「任务存储与本地任务管线」），「已转写任务 → 导图 + 摘要 / 启发灵感 /
 笔记标题 / 整理稿 / 解剖报告 / 成稿」也已通过 `--retry-insights-stdin` 接成真实用户路径（
 契约里的六个 target 全部可用，见「重新生成入口」）；
@@ -816,14 +816,13 @@ downloadBilibiliVideo
 
 ## 发行包运行时与宿主接线（2026-11-16）
 
-`scripts/build-worker-ts.mjs` 把 `worker-ts/` 组装成 `resources/worker-ts/`，由
+`scripts/build-worker-ts.mjs` 把 `worker/` 组装成 `resources/worker-ts/`，由
 `scripts/build-installer.mjs` 在下载完随包 Deno 之后调用；`tauri.conf.json` 的
 `bundle.resources` 增加 `resources/worker-ts/**/*`（仓库里放一个被 `-f` 加入的 `.gitkeep`，
 否则 `tauri-build` 会因为 glob 匹配不到文件而直接失败）。布局与已确认的产品决定一致：
 「随包 `deno.exe` + 外置 `node_modules`」，不做 `deno compile` 单文件。
 
-组装是发行必需的：`worker-ts/node_modules` 不存在时安装脚本直接失败并提示先跑
-`npm ci --prefix worker-ts`；Windows 与 macOS 发布任务都在 `build-installer.mjs` 之前安装了这份依赖。
+Windows 与 macOS 发布任务在运行 `build-installer.mjs` 前执行 `npm ci --prefix worker`。安装脚本要求 `worker/node_modules` 已准备好。
 
 - **目录**：`src/`（源码树，Deno 直接跑 `.ts`）、`skills/`（`src/pipeline/draft-step.ts`
   按 `../../skills/` 定位）、`deno.json`（`nodeModulesDir: manual`，外置 `node_modules`

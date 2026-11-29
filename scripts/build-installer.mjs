@@ -434,9 +434,9 @@ async function main(argv = process.argv.slice(2)) {
 
   // TypeScript worker 的随包运行时：源码树 + 外置 node_modules（已按目标平台裁剪）。
   // 用随包 Deno 验证来源解析协议；Windows 还验证 CPU 推理及原生 DLL 的加载路径。
-  const workerTsDependencies = join(repoRoot, "worker-ts", "node_modules");
+  const workerTsDependencies = join(repoRoot, "worker", "node_modules");
   if (!existsSync(workerTsDependencies)) {
-    throw new Error("worker-ts/node_modules is missing; run npm ci --prefix worker-ts first");
+    throw new Error("worker/node_modules is missing; run npm ci --prefix worker first");
   }
   const workerTsRuntime = await prepareWorkerTsRuntime({
     repoRoot,

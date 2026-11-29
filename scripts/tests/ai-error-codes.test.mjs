@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { CHECKOUT_ERROR_MESSAGES, GENERATION_ERROR_MESSAGES } from "../../worker-ts/src/ai/errors.ts";
-import { LLM_PROBE_ERROR_CODES } from "../../worker-ts/src/ai/llm-probe.ts";
+import { CHECKOUT_ERROR_MESSAGES, GENERATION_ERROR_MESSAGES } from "../../worker/src/ai/errors.ts";
+import { LLM_PROBE_ERROR_CODES } from "../../worker/src/ai/llm-probe.ts";
 
 test("the desktop handles every checkout, generation and probe failure", async () => {
   const copy = await readFile(new URL("../../app/src/workerErrorCopy.ts", import.meta.url), "utf8");
