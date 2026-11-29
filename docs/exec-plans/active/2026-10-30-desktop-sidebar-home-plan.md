@@ -65,8 +65,8 @@ Implement the approved FrameQ Home design in the existing Tauri application, kee
 
 - Focused shell/composer/history tests, including keyboard selection and safe navigation state.
 - `npm --prefix app run lint`, `npm --prefix app run build`, `npm --prefix app test`.
-- `uv run python scripts/validate_agents_docs.py --level ERROR`, `git diff --check`.
-- If script-consuming source changes affect script gates, run `node --test scripts/tests/*.test.mjs` and `python -m pytest scripts/tests`.
+- `node scripts/validate-agents-docs.mjs --level ERROR`, `git diff --check`.
+- If script-consuming source changes affect script gates, run `node --test scripts/tests/*.test.mjs`.
 - Rendered comparison uses the approved latest image; native download/ASR/LLM actions must not be inferred from browser preview results.
 
 ## Outcomes & Retrospective

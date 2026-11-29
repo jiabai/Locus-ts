@@ -1,6 +1,6 @@
 # TypeScript worker 架构
 
-桌面宿主使用随包 Deno 运行 `worker-ts/`，遵循 desktop-worker 契约 v13。Python worker 保留为 v12 测试基准。模型范围、各平台验收进度和 ASR 接口分别见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)、[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)与[适配边界](2026-11-13-typescript-worker-asr-boundary.md)。
+桌面宿主使用随包 Deno 运行 `worker-ts/`，遵循 desktop-worker 契约 v13。兼容性测试读取仓库内的契约与固定样本。本文提到的 Python 文件均来自迁移时的 v12 实现，其源码可从提交 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 查阅。模型范围、各平台验收进度和 ASR 接口分别见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)、[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)与[适配边界](2026-11-13-typescript-worker-asr-boundary.md)。
 
 ## 架构图
 
@@ -80,11 +80,11 @@ flowchart TB
     Studio -->|"草稿检索"| Search
 ```
 
-## Python 参考实现与桌面 worker
+## 历史 v12 与桌面 v13
 
-| 部分 | Python 参考实现（v12） | TypeScript 桌面实现（v13） |
+| 部分 | 历史 Python 实现（v12） | TypeScript 桌面实现（v13） |
 | --- | --- | --- |
-| worker 进程 | 开发测试通过 Python 运行 `worker_core`。 | Rust 启动随包 Deno `2.9.1` 运行 TypeScript worker，从外置 `node_modules` 加载依赖和原生库。 |
+| worker 进程 | v12 通过 Python 运行 `worker_core`。 | Rust 启动随包 Deno `2.9.1` 运行 TypeScript worker，从外置 `node_modules` 加载依赖和原生库。 |
 | ASR | 默认使用 `funasr_onnx` 和 FSMN VAD，另有 PyTorch 模型选项。 | 只提供当前 ONNX 模型选项，`onnxruntime-node` 直接加载生产文件，通过 `Transcriber` 接口调用模型适配器。 |
 | 模型扩展 | Python 已有 `Transcriber` 协议和模型注册。 | 保留模型无关的转写接口，后续模型通过适配器接入。 |
 | 下载器 | worker 通过 Python 运行 `yt_dlp` 模块。 | 使用官方独立 yt-dlp 程序；它内置的 Python 是唯一获准的第三方例外。 |
@@ -155,8 +155,7 @@ flowchart TB
 
 - **命令与判定**（`ytdlp.ts`）：构造 yt-dlp 参数、判定 YouTube 链接与三平台 host 后缀、分类下载失败、
   清洗错误正文里的签名 URL 与 cookie 提示。命令前缀由调用方注入官方独立可执行文件路径；
-  Python 的解释器模块入口按产品规格不再复用。参数、失败码与清洗结果由
-  `scripts/tests/downloader-golden.py` 生成的基准逐项比对。
+  测试逐项比对参数、失败码与清洗结果。[下载器测试样本](../../worker-ts/tests/fixtures/downloader-golden.json)
 - **字幕解析**（`subtitles.ts`）：SRT/VTT 分块、语言优先序、滚动去重、标签与内联时间戳清洗；
   HTML5 实体解码交给 `entities@6.0.0`，不在仓库内复制标准库的实体表。
 - **产物定位**（`download-output.ts`）：按修改时间、稳定 ID、下载 stdout 与快照差异定位视频文件；
@@ -186,10 +185,9 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
               └─ finalizeTask  artifacts 按磁盘现状重建 → 原子写 task.json
 ```
 
-- 进度事件按 Python `_prepare_url` / `run_asr_transcript_stage` 的值与顺序发出：
+- 媒体准备和转写依次发出以下进度值。
   `18 → 34 → 48 → 58 → 58 → 68`，字幕分支以 `subtitle.detect.found(68)` 收尾。
-  `10` 个媒体准备场景与 `13` 个语言标签规范化用例由
-  `scripts/tests/url-media-golden.py` 从 Python 生产代码生成并逐项比对。
+  测试覆盖 10 个媒体准备场景与 13 个语言标签规范化用例。[媒体准备测试样本](../../worker-ts/tests/fixtures/url-media-golden.json)
 - 下载器可执行文件通过契约 `env.ytdlpPath=APP_YTDLP_PATH` 注入，回落到
   `<项目根>/bin/<平台资产名>`；缺失即固定 `VIDEO_DOWNLOAD_FAILED`，不回退系统 Python。
 - 三平台 fallback 全部接通：`createFallbackStrategies` 只返回已提供的实现，
@@ -222,8 +220,7 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
   把 `DouyinFallbackError.code` 与 `BilibiliFallbackError.code` 原样映射成 stderr 的
   `CODE: 文案`。
 
-验收：`scripts/tests/douyin-golden.py` 与 `scripts/tests/download-reliability-golden.py`
-从 Python 生产代码生成基准；`worker-ts/tests/douyin.test.mjs` 逐项比对，
+验收时，`worker-ts/tests/douyin.test.mjs` 读取并比对已提交的解析和下载样本。
 `worker-ts/tests/douyin-transport.test.mjs` 用本机 HTTP 服务验证 Cookie 透传、Range 续传
 与停滞保留 `.part`，不触公网。
 
@@ -247,8 +244,7 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
 - **装配**：`platform-strategies.ts` 注册 B 站，合并复用主路径 runner
   （`FallbackDownloadContext.runner`）。
 
-验收：`scripts/tests/bilibili-golden.py` 生成解析、选择、解码、合并与完整下载场景，
-`worker-ts/tests/bilibili.test.mjs` 逐项比对；`worker-ts/tests/bilibili-transport.test.mjs`
+验收时，`worker-ts/tests/bilibili.test.mjs` 读取解析、选择、解码、合并与完整下载场景的样本并逐项比对。`worker-ts/tests/bilibili-transport.test.mjs`
 用本机 HTTP 服务验证正文上限、Range 续传与忽略 Range 的回退。
 
 ## 小红书传输层
@@ -272,7 +268,7 @@ URL 任务清单来源分支与「下载 → 字幕或 ASR → 清单」全链�
 - **装配**：`platform-strategies.ts` 注册小红书，错误码原样映射成 `CODE: 文案`；
   URL 管线的字幕探测默认接真实实现。
 
-验收：`scripts/tests/xiaohongshu-golden.py` 生成 22 个输入解析、8 个页面状态、9 个解码、
+固定样本覆盖 22 个输入解析、8 个页面状态、9 个解码、
 16 个初始状态与 JS 改写、8 组候选流、13 个字幕语言、9 个字幕选择、8 个完整下载与
 4 个字幕探测场景，`worker-ts/tests/xiaohongshu.test.mjs` 逐项比对；
 `worker-ts/tests/xiaohongshu-transport.test.mjs` 用本机 HTTP 服务验证 Cookie 透传、Range 续传、
@@ -457,8 +453,7 @@ identifySource(url)
 - 稳定 ID 上限 80 字符，分 P 后缀先占位；当前四平台 ID 上限 24 位，截断分支只是守住目录名长度。
 - URL 清单**不写 `source_kind`**（Python 也不写）；读回时缺失、`null` 与显式 `"url"` 都按 URL 处理，
   老清单因此能继续打开。URL 任务允许 `note_title`，产物路径用默认 `media/video.mp4`。
-- 跨语言基准由 `scripts/tests/url-task-golden.py` 从 Python 生产代码生成：5 组身份的完整清单文本
-  逐字节比对，20 个来源字段正反例逐用例比对。
+- URL 任务测试逐字节比对 5 组身份的完整清单文本，并核对 20 个来源字段正反例。[URL 任务样本](../../worker-ts/tests/fixtures/url-task-golden.json)
 
 ## 产物写入
 

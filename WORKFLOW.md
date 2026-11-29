@@ -4,7 +4,7 @@
 
 ## Purpose
 
-本文件定义 Locus 的默认协作流程，适用于桌面客户端、Deno 运行的 TypeScript worker、本地模型、工作间工具、账号服务和 Python 参考实现。
+本文件定义 Locus 的默认协作流程，适用于桌面客户端、Deno 运行的 TypeScript worker、本地模型、工作间工具、账号服务及其测试基准。
 
 ## Mandatory Rule
 

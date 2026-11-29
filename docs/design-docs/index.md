@@ -38,7 +38,7 @@ Locus 持久设计决策文档总入口。`AGENTS.md` 不再逐条列出设计�
 
 ## Worker 生命周期、契约与边界
 
-- [TypeScript worker 架构](2026-11-13-typescript-worker-architecture.md) 描述随包 Deno、Python 参考实现、数据边界和发行验收。
+- [TypeScript worker 架构](2026-11-13-typescript-worker-architecture.md) 描述随包 Deno、历史 v12 兼容性、数据边界和发行验收。
 - `2026-07-18-rust-worker-runtime-lifecycle.md` — Rust worker 生命周期
 - `2026-07-23-rust-worker-runner-module-split.md` — Rust worker runner 模块拆分
 - `2026-07-22-rust-worker-watchdog.md` — Rust worker watchdog

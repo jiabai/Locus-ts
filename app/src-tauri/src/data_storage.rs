@@ -808,7 +808,7 @@ mod selection_tests {
     }
 
     #[test]
-    #[ignore = "需要预构建的真实 Python 和 worker 资源"]
+    #[ignore = "需要预先组装随包 Deno 和 TypeScript worker 资源"]
     fn merged_target_restarts_through_real_offline_worker_validation() {
         let root=workspace();
         let resources=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").canonicalize().unwrap();
@@ -834,7 +834,7 @@ mod selection_tests {
     }
 
     #[test]
-    #[ignore = "需要预构建的真实 Python 和 worker 资源"]
+    #[ignore = "需要预先组装随包 Deno 和 TypeScript worker 资源"]
     fn cancelling_preparation_terminates_its_actual_readonly_worker_and_releases_access() {
         let root = workspace();
         let target = root.join("target");

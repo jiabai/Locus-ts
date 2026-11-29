@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {runLlmProbe, LLM_PROBE_ERROR_CODES} from '../src/ai/llm-probe.ts';
+import {runLlmProbe, LLM_PROBE_ERROR_CODES, PROBE_TIMEOUT_SECONDS} from '../src/ai/llm-probe.ts';
+import {MAX_STDIN_REQUEST_BYTES} from '../src/protocol/contract.ts';
 
 function fetchReturning(status, body) {
   return async () => ({status, body});
@@ -19,6 +20,8 @@ const VALID_REQUEST = JSON.stringify({
 });
 
 test('valid request goes out as a minimal chat call and succeeds', async () => {
+  assert.equal(PROBE_TIMEOUT_SECONDS, 15);
+  assert.equal(MAX_STDIN_REQUEST_BYTES, 1024 * 1024);
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({url, body: JSON.parse(init.body), auth: init.headers.Authorization});

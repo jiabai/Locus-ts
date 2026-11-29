@@ -11,7 +11,7 @@ Locus TypeScript worker。协议入口的全部模式都已迁移：`--download-
 
 ```bash
 cd worker-ts
-npm install          # onnxruntime-node@1.29.0、@modelcontextprotocol/sdk、yaml
+npm ci               # 按锁文件安装 onnxruntime-node、@modelcontextprotocol/sdk、yaml
 npm run typecheck    # tsc --noEmit
 npm test             # 不需要模型：接口契约、配置解析、VAD 事件流、缓存校验、下载语义、产物事务、媒体归一化、任务清单、两条管线、AI 请求/工具循环/提示词/偏好词表/标题/整理稿/解剖报告/成稿与检索工作间
 ```
@@ -81,7 +81,7 @@ printf '{"task_id":"%s","target":"draft","output_language":"zh-CN","insight_id":
 
 ## 错误语义
 
-错误码沿用现有 Python 侧与 worker 契约，不新造码：
+worker 契约定义以下错误码。
 
 | 情况 | 码 |
 | --- | --- |
@@ -101,7 +101,7 @@ printf '{"task_id":"%s","target":"draft","output_language":"zh-CN","insight_id":
 - 语言映射：`Chinese`/`zh`/`zh-cn`/`mandarin` → `zh`，`English`/`en` → `en`，其余 → `auto`。
 - 时间戳以源音频起点为零点、单位毫秒，段落按时间升序；段编号 `seg-0001` 起递增（跳过空段，
   因此编号连续但不保证等于 VAD 段序号）。
-- `text` 是各段文本以单个空格拼接，与现有 Python 行为一致。
+- `text` 用单个空格拼接各段文本。
 
 ## 产物写入
 
@@ -116,9 +116,8 @@ writeTranscriptFiles ──► 任务内 transcript/  ──► commitTaskArtifa
   消息里不带路径；目标是符号链接或目录联接时拒止。
 - `task-transaction.ts`：最多 8 个闭集目标一次提交。journal 落盘即提交点——`prepared` 恢复必须回滚，
   `committed` 恢复只清材料；回滚材料先读齐再动手，缺一份就整体拒绝。残留清理只认闭集名字。
-- `transcript-artifacts.ts`：`transcript.txt` / `.md` / `segments.json` 的文件名、Markdown 结构与平台
-  换行与 Python 一致；没有分段时删掉旧 `segments.json`；空文本报 `ASR_EMPTY_TRANSCRIPT`。
-- journal 与 Python、Rust 互读：TypeScript 留下的 `prepared` journal 可以被 Python 恢复，反之亦然。
+- `transcript-artifacts.ts` 写入纯文本、Markdown 和分段 JSON，沿用已有文件名和平台换行。没有分段时删除旧 `segments.json`，空文本报 `ASR_EMPTY_TRANSCRIPT`。
+- 事务日志与 Rust 宿主共用格式，保留已有任务的恢复能力。[事务契约](../contracts/task-artifact-transaction-v1.json)
 
 ## 线协议
 
@@ -128,7 +127,7 @@ writeTranscriptFiles ──► 任务内 transcript/  ──► commitTaskArtifa
 - 媒体、网页、来源识别和重新生成的业务失败写入结果行，退出码为 0。模型下载失败、上述模式读取 stdin 失败、网页操作 ID 不匹配或未处理异常以 1 退出。BYOK 探针通过 `ok` 报告失败。命令参数错误以 2 退出，仅向 stderr 输出用法。
 - 事件发之前按契约校验码、状态、`current_file` 与 `message_args` 白名单；`current_file` 必须是安全
   basename，不会把路径或敏感词写进事件流。
-- 进度表与契约、Python 注册表的一致性由 `scripts/tests/worker-protocol-contract.test.mjs` 守卫。
+- 进度表与桌面契约的一致性由 `scripts/tests/worker-protocol-contract.test.mjs` 检查。
 
 ## 媒体准备
 
@@ -155,11 +154,9 @@ writeTranscriptFiles ──► 任务内 transcript/  ──► commitTaskArtifa
 stdin 请求 ──► 解析校验 ──► 建任务 ──► 媒体准备 ──► 识别 ──► 文字稿 ──► task.json
 ```
 
-- **目录布局**与 Python 一致：产物在 `<APP_OUTPUT_DIR>/tasks/<id>/`（`media/`、`transcript/`、`ai/`），
+- **目录布局**：产物在 `<APP_OUTPUT_DIR>/tasks/<id>/`（`media/`、`transcript/`、`ai/`），
   源文件副本只在 `<APP_CACHE_DIR>/tasks/<id>/download/` 里短暂存在。
-- **清单**是宿主、Python、Rust 三方共读的状态：字段集合、`schema_version=3`、`artifacts` 闭集、
-  `draft_seed_insight_id` 三态、`note_title` 保留都按 `worker_core/task_store.py` 复刻。TypeScript 写的
-  清单能被 Python 的 `load_task_manifest` 完整读回，反之亦然。
+- **任务清单**由 TypeScript worker 与 Rust 宿主共同读取。已有任务继续使用 `schema_version=3`，沿用 `artifacts` 的允许字段、`draft_seed_insight_id` 三种状态及 `note_title` 的保留规则。
 - **失败也写清单**：`status=failed` 的 `task.json` 带 `error{code,message,stage}`；只有任务目录都建不
   出来时才返回不带 `task_id` 的结果。
 - 新任务只接受 `iic/SenseVoiceSmall-onnx`。直接向 CLI 提交 PyTorch 标识时，URL 请求返回 `INVALID_REQUEST_PAYLOAD`，本地媒体请求返回 `LOCAL_MEDIA_VALIDATION_FAILED`，两种请求都在创建任务目录前结束。模型下载返回 `ASR_MODEL_UNSUPPORTED`。
@@ -172,7 +169,7 @@ stdin 请求 ──► 解析校验 ──► 建任务 ──► 媒体准备 �
 - **凭证**：BYOK 读 `APP_LLM_API_KEY`/`APP_LLM_MODEL`/`APP_LLM_BASE_URL`/`APP_LLM_PROVIDER`/
   `APP_LLM_TIMEOUT_SECONDS`/`APP_LLM_MAX_TOKENS`；托管（`APP_LLM_SOURCE=server`）每次调用前用会话令牌
   换一次临时凭证，`request_id` 递增。输出预算在 checkout 之前校验。
-- **请求**：`POST {base_url}/chat/completions`，形状以 Python SDK 的实际抓包为准，golden 在
+- **请求**：`POST {base_url}/chat/completions`，首次迁移时捕获的请求保存在
   `tests/fixtures/insight-request-golden.json`；`Authorization` 只出现在请求头。
 - **错误**：401/403 → `AI_LLM_KEY_REJECTED`，404/400-模型不存在 → `AI_LLM_MODEL_UNAVAILABLE`，
   429 → `AI_LLM_RATE_LIMITED`，超时 → `AI_LLM_REQUEST_TIMEOUT`，连接失败 →
@@ -182,7 +179,7 @@ stdin 请求 ──► 解析校验 ──► 建任务 ──► 媒体准备 �
 - 测试全部跑在假服务器/假传输上：请求形状与错误映射可验证，**输出质量不可**——真实调用要等有可用的
   BYOK 或托管凭证。
 
-生成层（已落地，均与 Python 逐字节/逐字段比对）：
+生成层的测试把文本或 JSON 字段与固定样本比较。
 
 - `output-language.ts`：三语语义表（标题、章节名、示例、约束句）。
 - `transcript-chunks.ts`：按语义边界切块，给字节偏移与 `sha256`；长度按码点算，和 `len()` 同口径。
@@ -191,8 +188,7 @@ stdin 请求 ──► 解析校验 ──► 建任务 ──► 媒体准备 �
   非法导图退回重交，纯文本回复点名催促，6 轮上限后按缺失项报 `AI_INVALID_MINDMAP` / `AI_EMPTY_SUMMARY`。
 - `insights-agent.ts`：`submit_insights` 单工具交付，块 id 闭集、1–12 条、话题去重与追问数量校验；
   校验失败返回工具反馈让模型重交，6 轮后报 `AI_EMPTY_RESULT`。
-- `preference-options.ts` / `preference-snapshot.ts`：两张偏好词表与快照解析，22 个正反例的判定与
-  Python 一致，提示词 JSON 与落盘文件逐字节相同。
+- `preference-options.ts` / `preference-snapshot.ts`：两张偏好词表与快照解析。测试用 22 个正反例检查解析，并逐字节核对提示词 JSON 和落盘文件。
 - `artifacts.ts`：任务内 `ai/` 走多文件事务（摘要、导图、洞察与清单同生共死），导出目录逐文件原子写。
 - `note-title.ts`：12000 码点预算的头/中/尾采样、单次 JSON 对象补全与闭集回复解析（重复键拒止、
   Unicode 类别、英文 10 词上限）；标题元数据在 `tasks/note-title-metadata.ts` 只校验一次，
@@ -214,11 +210,11 @@ stdin 请求 ──► 解析校验 ──► 建任务 ──► 媒体准备 �
   `skills/viral-writer/SKILL.md`；`planning.ts` 复现 `write_todos` 与计划状态注入；
   `system-block.ts` 用注释哨兵整段替换 system 消息，不随轮数累积。
 
-golden fixture 在 `tests/fixtures/`，由 `work/ai-spike/prompts_golden.py`、
-`work/ai-spike/preference_cases.py` 与
-`scripts/tests/{note-title,transcript-polish,dissection,draft}-golden.py`
-调 Python 实现生成（草稿基准需要 `uv run python`，其余用系统 `python`）——改了提示词、分块规则、
-偏好词表、标题采样、整理稿规则、解剖报告规则或工具 schema 就要重新生成并评审差异。
+### 固定样本的来源与更新
+
+提示词、请求、产物和下载器的预期值保存在 [测试样本目录](tests/fixtures/)。这些样本记录迁移时的独立参考实现输出。需要追溯时，可用 `git show 33eca211d8eaffb234edf5da2cf46f7776b4435c:scripts/tests/draft-golden.py` 查阅成稿生成器，同一提交保存了当时的 Python worker 和其他已提交的生成器。日常测试直接读取 JSON。
+
+如果产品规格或协议有意改变，先用规格、请求记录或审阅过的示例确认新的预期，再修改受影响的样本。对照差异检查字段、正文及错误码，并更新该文件的摘要。运行 `npm --prefix worker-ts test` 核对实际行为，随后在仓库根目录运行 `node --test scripts/tests/worker-golden-fixtures.test.mjs` 核对样本摘要。真实模型及逐平台 ASR 基准另有[验证说明](../scripts/asr-verification/README.md)。
 
 ## 重新生成入口
 
@@ -227,7 +223,7 @@ golden fixture 在 `tests/fixtures/`，由 `work/ai-spike/prompts_golden.py`、
 `src/ai/{dissection-agent,dissection-report,draft-platform,draft-prompt,draft-agent}.ts` +
 `src/ai/workspace/{mcp-client,skills,planning,system-block}.ts` +
 `src/tasks/{load,source-file,source-text,note-title-metadata,note-title-store,existing-artifacts}.ts`
-复现 Python `insight_retry.py` 的六个分支。要点：
+处理六种重新生成操作。
 
 - **只读可信状态**：清单加载要过任务 id、链接与 `nlink`、realpath 边界、残留事务恢复、
   schema/来源/标题/产物闭集五层校验。媒体任务的 `transcript_txt` 必须指向 `transcript/transcript.txt`，网页任务的 `article_txt` 必须指向 `article/article.txt`。
@@ -259,8 +255,7 @@ golden fixture 在 `tests/fixtures/`，由 `work/ai-spike/prompts_golden.py`、
 - **成稿走检索工作间**：`draft` 在读取权威文字稿之前派发，只读 `ai/insights.json` 里的种子、
   偏好快照与要点总结；种子无效时不消耗额度。检索工具由 `tools/list` 动态注入，
   技能清单与计划状态在每次模型请求前重新写入 system 消息，正文只能经 `submit_draft` 交付。
-  `work/interop/draft-cli-smoke.mjs` 用 Python 官方 `mcp` 包起的真实端点验证跨语言往返。
 - `insights` 会切块并用 `submit_insights` 交付，`sourceChunkId` 必须是本次真实存在的块 id；
-  偏好快照在模型调用之前落盘，提示词与落盘文件都和 Python 逐字节相同。
+  偏好快照在模型调用之前落盘，提示词与落盘文件可与已提交的样本逐字节比对。
 - 发行包只带 `resources/worker-ts/` 这一套 worker；`scripts/build-installer.mjs` 在 `worker-ts/node_modules` 缺失时直接失败，宿主固定用随包 Deno 启动。
 - Windows x64 构建从 Visual Studio 的发布版 CRT 目录取出 ONNX 所需的五个 DLL，与 `onnxruntime_binding.node` 和 `onnxruntime.dll` 一同分发。构建脚本优先读取 `VCToolsRedistDir`，普通终端通过 `vswhere` 定位默认工具集。组装后用随包 Deno 检查模块的实际加载路径。[Microsoft 可再发行 DLL 说明](https://learn.microsoft.com/en-us/cpp/windows/determining-which-dlls-to-redistribute?view=msvc-170)

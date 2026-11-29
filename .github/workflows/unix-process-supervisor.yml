@@ -6,22 +6,16 @@ on:
       - main
     paths:
       - "app/**"
-      - "worker/**"
+      - "worker-ts/**"
       - "contracts/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "ruff.toml"
       - "scripts/build-system-webview-host.mjs"
       - "scripts/check-i18n-literals.mjs"
       - ".github/workflows/unix-process-supervisor.yml"
   pull_request:
     paths:
       - "app/**"
-      - "worker/**"
+      - "worker-ts/**"
       - "contracts/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "ruff.toml"
       - "scripts/build-system-webview-host.mjs"
       - "scripts/check-i18n-literals.mjs"
       - ".github/workflows/unix-process-supervisor.yml"
@@ -50,34 +44,25 @@ jobs:
       TMPDIR: ${{ github.workspace }}/build/desktop-checks/tmp
       TEMP: ${{ github.workspace }}/build/desktop-checks/tmp
       TMP: ${{ github.workspace }}/build/desktop-checks/tmp
-      UV_CACHE_DIR: ${{ github.workspace }}/build/desktop-checks/uv-cache
-      RUFF_CACHE_DIR: ${{ github.workspace }}/build/desktop-checks/ruff-cache
       NPM_CONFIG_CACHE: ${{ github.workspace }}/build/desktop-checks/npm-cache
-      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
       - name: Prepare test directories
-        run: mkdir -p build/desktop-checks/tmp build/desktop-checks/uv-cache build/desktop-checks/ruff-cache build/desktop-checks/npm-cache
+        run: mkdir -p build/desktop-checks/tmp build/desktop-checks/npm-cache
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: |
+            app/package-lock.json
+            worker-ts/package-lock.json
 
-      - name: Setup Python 3.12
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
-
-      - name: Install locked Worker, ASR and development dependencies
-        run: uv sync --frozen --dev --extra pytorch --python 3.12
+      - name: Install locked worker dependencies
+        run: npm ci --prefix worker-ts
 
       - name: Install frontend dependencies
         working-directory: app
@@ -89,13 +74,11 @@ jobs:
       - name: Check frontend types and localized copy
         run: npm --prefix app run lint
 
-      - name: Check Worker Python style
-        run: uv run --frozen --extra pytorch ruff check worker
+      - name: Check worker types
+        run: npm --prefix worker-ts run typecheck
 
       - name: Run complete Worker tests
-        run: >-
-          uv run --frozen --extra pytorch python -m pytest worker/tests
-          --basetemp build/desktop-checks/pytest-temp -o cache_dir=build/desktop-checks/pytest-cache
+        run: npm --prefix worker-ts test
 
   cargo-test:
     name: Cargo tests (${{ matrix.os }})
@@ -128,14 +111,10 @@ jobs:
         if: runner.os == 'Windows'
         run: cargo test --locked --manifest-path app/native-webview-host/windows/Cargo.toml
 
-      - name: Setup Python 3.12 for real process tests
-        id: process-python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
+      - name: Install worker dependencies for Rust interop
+        run: npm ci --prefix worker-ts
 
       - name: Run Tauri Rust tests
         env:
           RUST_BACKTRACE: "1"
-          APP_PROCESS_TEST_PYTHON: ${{ steps.process-python.outputs.python-path }}
         run: cargo test --manifest-path app/src-tauri/Cargo.toml

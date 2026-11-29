@@ -1,12 +1,12 @@
 # Worker TypeScript 重写待验证事项
 
-产品要求见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`，实施和验收见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md`。本文记录当前尚缺的证据；完成后将结果写入执行计划并删除对应条目。
+产品要求见 `docs/product-specs/2026-11-13-worker-typescript-rewrite.md`，实施和验收见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md`。本文记录迁移时的对照实验及平台验收缺口。下文出现的 Python 探针和测试名称用于追溯原始结果。当前复测使用 [worker 测试](../../../worker-ts/README.md) 和 [ASR 验证程序](../../../scripts/asr-verification/README.md)。
 
 ## ASR 实现方案
 
 TypeScript worker 使用 `onnxruntime-node` 直接加载生产 `iic/SenseVoiceSmall-onnx` 资产，沿用用户数据根
 `<根>/models/onnx/` 的缓存与 `iic/SenseVoiceSmall-onnx` 模型标识。模型权重、FSMN VAD 文件、
-前端参数、CTC 解码与文本清理规则均由 TypeScript 侧实现，识别行为与现有 Python 生产路径保持一致。
+前端参数、CTC 解码与文本清理规则均由 TypeScript 侧实现，识别行为按已提交的独立参考验证。
 `models/onnx/` 缓存通过清单和 SHA-256 校验后即可用于离线转写。
 
 生产 `model_quant.onnx` 的图输入为 `speech` [B,T,560]、`speech_lengths`、`language`、`textnorm`，
@@ -174,7 +174,7 @@ Rust 监督进程下的启动、取消与进程树行为也待验证。证据 `w
 - **fixture 选点标准是「边界稳健」，不是「有代表性」。** 同一窗口必须让两侧给出完全相同的分段。
   实测反例：`music-song` 与 `discussion-tech` 的若干窗口两侧相差 10~120 ms，甚至多出一个 500 ms
   短段，根因是前端 `1e-4` 量级浮点差异落在临界帧。这类窗口不得进入 fixture。
-- **静态守卫。** `scripts/tests/asr-verification-assets.test.mjs` 的 6 项断言在 CI 上校验（不需要模型）：
+- **迁移时的静态检查记录。** 当时的 `scripts/tests/asr-verification-assets.test.mjs` 执行了以下六项检查：
   `worker-ts/src/asr/model-assets.ts` 与 `worker_core/model_download.py` 的 `ONNX_REQUIRED_ASSET_HASHES`
   逐项一致、`worker-ts` 与门禁的运行时版本及 Deno 权限固定、原生依赖只在适配器内、fixture 哈希与音频
   格式、golden 与生产基线及 fixture 互相绑定、模型下载进度编码与 Python `MODEL_PROGRESS_REGISTRY`
@@ -922,8 +922,7 @@ macOS Intel 已停止支持（2026-11-16）。`onnxruntime-node@1.29.0` 的 `bin
 
 - **可复现基线：** `scripts/asr-verification/` 已承载 fixture、资产哈希与逐平台 golden，任何改动都必须
   能让 `node run.mjs` 通过。新增或替换 fixture 时，私有音视频与文字稿不得未经授权入库，须只保留裁出的
-  短窗口并核对不含敏感内容；同时记录语料来源与授权。发行包不携带 Python 环境，Python 侧只在重建基线时
-  使用。
+  短窗口并核对不含敏感内容，同时记录语料来源与授权。重建样本和更新独立参考的命令见 [ASR 验证说明](../../../scripts/asr-verification/README.md)。
 - **自动质量评价：** 独立参考模型及其文本、语料窗口、单位归一化、漏句和重复判定规则必须在候选测量前
   冻结；参考文本不能读取或使用候选输出。中文与英文分别验证，缺少适用的独立英文参考时保持未验证；
   自动参考文本只能作为质量代理指标。本轮用的 Paraformer 参考与 Python 生产引擎互比 CER 为 `23.64%`，

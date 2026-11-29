@@ -1,8 +1,7 @@
 // 草稿生成的两份提示词。
 //
-// 对应 `worker/worker_core/draft_agent.py` 的 `_build_system_prompt` 与
-// `worker/worker_core/ai_prompts.py` 的 `build_draft_from_inspiration_prompt`。
-// 换行、空行、标点、反引号都算内容，改动必须重新生成 Python 基准并评审差异。
+// 提示词与 tests/fixtures/draft-golden.json 逐字比较，包括换行、标点与反引号。
+// 修改预期文案时，按 worker-ts/README.md 的固定样本更新步骤核对差异与摘要。
 import {draftPlatformLabel} from './draft-platform.ts';
 import {formatPreferenceSnapshotForPrompt} from './preference-snapshot.ts';
 import type {PreferenceSnapshot} from './preference-snapshot.ts';

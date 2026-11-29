@@ -437,12 +437,10 @@ success. Paid supplier acceptance remains skipped at the user's request.
   traversal, duplicates, unknown schema/state/fields, unsupported destinations, and missing required
   rollback material. An invalid journal fails closed and must not touch a path outside its supported
   task root.
-- The TypeScript worker writes the task journal and Rust recovers it. Both implementations and
-  the Python reference must accept the same closed destination set. `contracts/task-artifact-transaction-v1.json`
-  is the single source for that set, and each language asserts set equality against it in its own
-  test suite. A destination known to only one side makes the other side reject the whole journal:
-  that still fails closed, but it also makes the desktop drop a task the worker wrote legitimately,
-  so the set must never be edited in one language alone.
+- The TypeScript worker and the Rust host both write and recover task journals. Both must accept
+  exactly the destinations in `contracts/task-artifact-transaction-v1.json`. The contract tests
+  compare each implementation with that list. When adding a destination, update the contract and
+  both implementations together so each can recover a journal written by the other.
 - Internal staging, rollback, and journal files are never manifest artifacts, History entries,
   locate-file targets, cache authority, log attachments, or AI input. Original transcript backups
   remain a separate user-facing recovery feature.

@@ -3,12 +3,12 @@
 //
 // 用法：
 //   node --experimental-strip-types run.mjs [--cache-dir <模型缓存目录>] [--only <fixture>]
-//                                          [--json <路径>] [--freeze]
+//                                          [--reference <参考 JSON>] [--json <路径>] [--freeze]
 //
 // 门禁直接调用生产代码 worker-ts/src/asr（`createTranscriber`），不维护第二份实现。
 // 判定分三层，任一层失败即以非零码退出：
 //   1. 资产：模型文件 SHA-256 与 fixture 哈希必须与固定值一致。
-//   2. 结构：VAD 分段必须与生产 Python 基线逐毫秒相同。
+//   2. 结构：VAD 分段必须与独立参考逐毫秒相同。
 //   3. 文本：必须与本机 golden 逐字相同（回归），且相对生产基线的 CER 不超过阈值。
 //
 // --freeze 只在明确知道结果正确时使用：它会把当前输出写成该平台的 golden。
@@ -18,6 +18,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 import {characterErrorRate} from './src/metrics.mjs';
+import {validateReference} from './src/reference.mjs';
 
 const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(PACKAGE_ROOT, '..', '..');
@@ -29,13 +30,15 @@ const WORKER_TS = path.join(REPO_ROOT, 'worker-ts');
 const asr = await import(pathToFileURL(path.join(WORKER_TS, 'src', 'asr', 'index.ts')).href);
 
 function parseArgs(argv) {
-  const options = {freeze: false, only: null, json: null, cacheDir: null};
+  const options = {freeze: false, only: null, json: null, cacheDir: null, reference: null};
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--freeze') options.freeze = true;
-    else if (arg === '--only') options.only = argv[++index];
-    else if (arg === '--json') options.json = argv[++index];
-    else if (arg === '--cache-dir') options.cacheDir = argv[++index];
+    else if (['--only', '--json', '--cache-dir', '--reference'].includes(arg)) {
+      const value = argv[++index];
+      if (!value || value.startsWith('--')) throw new Error(arg + ' 缺少参数值');
+      options[arg === '--cache-dir' ? 'cacheDir' : arg.slice(2)] = value;
+    }
     else throw new Error(`未知参数：${arg}`);
   }
   return options;
@@ -52,6 +55,20 @@ function installedRuntimeVersion() {
 const options = parseArgs(process.argv.slice(2));
 const pinned = readJson(path.join(PACKAGE_ROOT, 'assets.json'));
 const policy = readJson(path.join(GOLDEN_DIR, 'policy.json'));
+const referencePath = path.resolve(options.reference ?? path.join(GOLDEN_DIR, 'production-reference.json'));
+const fixtureManifest = readJson(path.join(FIXTURE_DIR, 'manifest.json'));
+const reference = readJson(referencePath);
+validateReference(reference, fixtureManifest, policy);
+if (options.json) {
+  const destination = path.resolve(options.json);
+  const inside = (dir) => {
+    const relative = path.relative(dir, destination);
+    return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+  };
+  if (!path.relative(destination, referencePath) || [GOLDEN_DIR, FIXTURE_DIR].some(inside)) {
+    throw new Error('报告路径不能覆盖参考文件或样本');
+  }
+}
 const platform = `${process.platform}-${process.arch}`;
 const cacheDir = options.cacheDir
   ?? process.env.LOCUS_ASR_CACHE_DIR
@@ -70,11 +87,11 @@ const report = {
   runtime: {node: process.version, engine: pinned.engine.package, version: installedRuntimeVersion()},
   cache_dir: cacheDir,
   dither: policy.dither,
+  reference_source: reference.source,
   cases: [],
 };
 
 // 1. fixture 完整性
-const fixtureManifest = readJson(path.join(FIXTURE_DIR, 'manifest.json'));
 for (const fixture of fixtureManifest.fixtures) {
   const bytes = readFileSync(path.join(FIXTURE_DIR, fixture.file));
   const actual = createHash('sha256').update(bytes).digest('hex');
@@ -107,9 +124,6 @@ try {
   process.exit(2);
 }
 
-const referencePath = path.join(GOLDEN_DIR, 'production-reference.json');
-const reference = existsSync(referencePath) ? readJson(referencePath) : null;
-
 const selected = fixtureManifest.fixtures.filter((item) => !options.only || item.id === options.only);
 if (!selected.length) {
   console.error(`没有匹配的 fixture：${options.only}`);
@@ -118,7 +132,7 @@ if (!selected.length) {
 
 for (const fixture of selected) {
   const wavPath = path.join(FIXTURE_DIR, fixture.file);
-  const expectedReference = reference?.cases?.[fixture.id] ?? null;
+  const expectedReference = reference.cases[fixture.id];
   const caseReport = {
     case: fixture.id,
     wav_sha256: fixture.sha256,
@@ -138,7 +152,7 @@ for (const fixture of selected) {
   }
   caseReport.elapsed_ms = Math.round(performance.now() - started);
 
-  if (expectedReference?.empty === true) {
+  if (expectedReference.empty === true) {
     const passed = errorCode === asr.ASR_ERROR_CODES.emptyTranscript;
     caseReport.checks.push({name: 'empty_transcript', passed, detail: errorCode ?? '未抛错'});
     if (!passed) {
@@ -156,51 +170,32 @@ for (const fixture of selected) {
     caseReport.char_count = actual.text.length;
 
     // 结构：必须与生产基线逐毫秒相同
-    if (expectedReference) {
-      const same = JSON.stringify(expectedReference.segments) === JSON.stringify(segments);
-      caseReport.checks.push({name: 'segments_vs_production', passed: same});
-      if (!same) {
-        caseReport.failures.push(
-          `分段与生产基线不同：期望 ${JSON.stringify(expectedReference.segments)}，实际 ${JSON.stringify(segments)}`,
-        );
-      }
-      const cer = characterErrorRate(expectedReference.text, actual.text);
-      caseReport.cer_vs_production = cer.rate;
-      caseReport.cer_distance = cer.distance;
-      const cerOk = cer.rate === null || cer.rate <= policy.textCerTolerance;
-      caseReport.checks.push({
-        name: 'cer_vs_production',
-        passed: cerOk,
-        detail: cer.rate === null ? '生产基线为空' : `${(cer.rate * 100).toFixed(3)}%`,
-      });
-      if (!cerOk) {
-        caseReport.failures.push(
-          `相对生产基线 CER ${(cer.rate * 100).toFixed(3)}% 超过阈值 ${(policy.textCerTolerance * 100).toFixed(1)}%`,
-        );
-      }
+    const same = JSON.stringify(expectedReference.segments) === JSON.stringify(segments);
+    caseReport.checks.push({name: 'segments_vs_production', passed: same});
+    if (!same) {
+      caseReport.failures.push(
+        `分段与独立参考不同：期望 ${JSON.stringify(expectedReference.segments)}，实际 ${JSON.stringify(segments)}`,
+      );
+    }
+    const cer = characterErrorRate(expectedReference.text, actual.text);
+    caseReport.cer_vs_production = cer.rate;
+    caseReport.cer_distance = cer.distance;
+    const cerOk = cer.rate <= policy.textCerTolerance;
+    caseReport.checks.push({name: 'cer_vs_production', passed: cerOk, detail: `${(cer.rate * 100).toFixed(3)}%`});
+    if (!cerOk) {
+      caseReport.failures.push(
+        `相对独立参考 CER ${(cer.rate * 100).toFixed(3)}% 超过阈值 ${(policy.textCerTolerance * 100).toFixed(1)}%`,
+      );
     }
 
     // 文本：与同平台 golden 逐字相同
     const goldenPath = path.join(GOLDEN_DIR, platform, `${fixture.id}.json`);
-    if (options.freeze) {
-      mkdirSync(path.join(GOLDEN_DIR, platform), {recursive: true});
-      writeFileSync(goldenPath, `${JSON.stringify({
-        case: fixture.id,
-        platform,
-        wav_sha256: fixture.sha256,
-        runtime: report.runtime,
-        dither: policy.dither,
-        segments,
-        segment_texts: caseReport.segment_texts,
-        text: actual.text,
-      }, null, 2)}\n`);
-      caseReport.checks.push({name: 'freeze', passed: true, detail: `已写入 ${goldenPath}`});
-    } else if (!existsSync(goldenPath)) {
+    if (!options.freeze && !existsSync(goldenPath)) {
       caseReport.checks.push({name: 'text_vs_golden', passed: false, detail: '缺少 golden'});
       caseReport.failures.push(
         `缺少 ${platform} 的 golden：先人工确认输出正确，再执行 npm run freeze 生成 ${goldenPath}`,
       );
-    } else {
+    } else if (!options.freeze) {
       const golden = readJson(goldenPath);
       const textSame = golden.text === actual.text;
       const segmentsSame = JSON.stringify(golden.segment_texts) === JSON.stringify(caseReport.segment_texts);
@@ -224,6 +219,19 @@ transcriber.dispose();
 
 report.failures = failures;
 report.passed = failures.length === 0;
+if (options.freeze && report.passed) {
+  const directory = path.join(GOLDEN_DIR, platform);
+  mkdirSync(directory, {recursive: true});
+  for (const item of report.cases.filter((entry) => entry.text)) {
+    const destination = path.join(directory, item.case + '.json');
+    const golden = {
+      case: item.case, platform, wav_sha256: item.wav_sha256, runtime: report.runtime,
+      dither: policy.dither, segments: item.segments, segment_texts: item.segment_texts, text: item.text,
+    };
+    writeFileSync(destination, JSON.stringify(golden, null, 2) + '\n');
+    item.checks.push({name: 'freeze', passed: true, detail: '已写入 ' + destination});
+  }
+}
 
 const pad = (value, width) => String(value).padEnd(width);
 console.log(`平台 ${platform}  |  ${pinned.engine.package}@${report.runtime.version}  |  Node ${process.version}`);

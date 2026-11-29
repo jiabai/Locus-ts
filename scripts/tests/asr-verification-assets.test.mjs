@@ -4,9 +4,10 @@ import { readFile, readdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { MODEL_DOWNLOAD_SOURCES, pinnedAssetHashes } from "../../worker-ts/src/asr/model-assets.ts";
+import { validateReference } from "../asr-verification/src/reference.mjs";
 
-// ASR 门禁的静态守卫：不需要模型文件，在 CI 上校验生产资产清单、fixture、golden 与
-// Python 下载器之间没有漂移。真正的推理比对由 scripts/asr-verification/run.mjs 执行。
+// 这些检查不加载模型。真实推理由 scripts/asr-verification/run.mjs 验证。
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const gateRoot = resolve(repositoryRoot, "scripts/asr-verification");
@@ -16,116 +17,14 @@ const readJson = async (...segments) =>
   JSON.parse(await readFile(resolve(gateRoot, ...segments), "utf8"));
 const readJsonFile = async (filePath) => JSON.parse(await readFile(filePath, "utf8"));
 
-function parsePythonAssetHashes(source) {
-  const bpeConstant = source.match(/^ONNX_BPE_FILE_NAME = "([^"]+)"$/m)?.[1];
-  assert.ok(bpeConstant, "model_download.py 缺少 ONNX_BPE_FILE_NAME");
-  const block = source.match(/ONNX_REQUIRED_ASSET_HASHES[^=]*=\s*\{([\s\S]*?)\n\}/)?.[1];
-  assert.ok(block, "model_download.py 缺少 ONNX_REQUIRED_ASSET_HASHES");
-  const hashes = {};
-  for (const match of block.matchAll(/Path\(f?"([^"]+)"\):\s*\n?\s*"([0-9a-f]{64})"/g)) {
-    hashes[match[1].replace("{ONNX_BPE_FILE_NAME}", bpeConstant)] = match[2];
-  }
-  return hashes;
-}
-
-// model-assets.ts 是 TypeScript，静态测试不引入类型剥离，因此按结构解析。
-function parseTypeScriptAssetHashes(source) {
-  const senseVoiceId = source.match(/SENSEVOICE_MODEL_ID = ['"]([^'"]+)['"]/)?.[1];
-  const vadId = source.match(/VAD_MODEL_ID = ['"]([^'"]+)['"]/)?.[1];
-  assert.ok(senseVoiceId && vadId, "model-assets.ts 缺少模型标识");
-  const variableToPath = {
-    ASR_MODEL_DIR: `models/${senseVoiceId}`,
-    VAD_MODEL_DIR: `models/${vadId}`,
-  };
-  const collect = (name) => {
-    const block = source.match(new RegExp(`${name}[^=]*=\\s*\\{([\\s\\S]*?)\\n\\};`))?.[1];
-    assert.ok(block, `model-assets.ts 缺少 ${name}`);
-    const hashes = {};
-    for (const match of block.matchAll(/\[`\$\{(\w+)\}\/([^`]+)`\]:\s*\n?\s*'([0-9a-f]{64})'/g)) {
-      const prefix = variableToPath[match[1]];
-      assert.ok(prefix, `model-assets.ts 使用了未知目录常量 ${match[1]}`);
-      hashes[`${prefix}/${match[2]}`] = match[3];
-    }
-    return hashes;
-  };
-  return {
-    required: collect("ONNX_REQUIRED_ASSET_HASHES"),
-    additional: collect("ADDITIONAL_ASSET_HASHES"),
-  };
-}
-
-test("production asset pins match the python model downloader", async () => {
-  const source = await readFile(resolve(workerRoot, "src/asr/model-assets.ts"), "utf8");
-  const pythonSource = await readFile(resolve(repositoryRoot, "worker/worker_core/model_download.py"), "utf8");
-  const production = parseTypeScriptAssetHashes(source);
-  const python = parsePythonAssetHashes(pythonSource);
-
-  assert.deepEqual(
-    production.required,
-    python,
-    "model-assets.ts 的 ONNX_REQUIRED_ASSET_HASHES 必须与 worker_core/model_download.py 逐项一致",
-  );
-  assert.ok(
-    Object.keys(production.additional).length >= 2,
-    "ADDITIONAL_ASSET_HASHES 必须覆盖 VAD 的 config.yaml 与 am.mvn，否则 VAD 参数变化不会被发现",
-  );
-  for (const key of Object.keys(production.additional)) {
-    assert.match(key, /^models\/iic\//, `附加哈希应指向 models/iic：${key}`);
-  }
-
-  const gateAssets = await readJson("assets.json");
-  assert.equal(
-    gateAssets.models.pinnedBy,
-    "worker-ts/src/asr/model-assets.ts",
-    "门禁不得再自带一份模型哈希",
-  );
-});
-
-test("model download progress codes match the python registry", async () => {
-  // 模型下载的进度事件直接进桌面 UI，Python 侧的 `build_model_progress_event` 会
-  // 逐项校验（未知码、状态不符、current_file 该有没有、message_args 越界都拒收）。
-  // TypeScript 侧不能另造一套，这里把两张表对起来。
-  const tsSource = await readFile(resolve(workerRoot, "src/asr/model-download.ts"), "utf8");
-  const pythonSource = await readFile(resolve(repositoryRoot, "worker/worker_core/progress_events.py"), "utf8");
-
-  const tsSpecs = {};
-  for (const match of tsSource.matchAll(
-    /'([a-z.]+)':\s*\{status:\s*'([a-z]+)',\s*currentFile:\s*'([a-z]+)',\s*messageArgs:\s*\[([^\]]*)\]/g,
-  )) {
-    tsSpecs[match[1]] = {
-      status: match[2],
-      currentFile: match[3],
-      args: [...match[4].matchAll(/'([^']+)'/g)].map((item) => item[1]),
-    };
-  }
-  assert.ok(Object.keys(tsSpecs).length >= 8, "model-download.ts 的进度表没有解析出来");
-
-  const pythonBlock = pythonSource.match(/MODEL_PROGRESS_REGISTRY[^=]*=\s*\{([\s\S]*?)\n\}/)?.[1];
-  assert.ok(pythonBlock, "progress_events.py 缺少 MODEL_PROGRESS_REGISTRY");
-  const pythonSpecs = {};
-  for (const match of pythonBlock.matchAll(/"(model\.[a-z.]+)":\s*ModelProgressSpec\(/g)) {
-    let depth = 1;
-    let index = match.index + match[0].length;
-    while (index < pythonBlock.length && depth > 0) {
-      if (pythonBlock[index] === "(") depth += 1;
-      if (pythonBlock[index] === ")") depth -= 1;
-      index += 1;
-    }
-    const literals = [...pythonBlock.slice(match.index, index).matchAll(/"([^"]*)"/g)].map((item) => item[1]);
-    pythonSpecs[match[1]] = { status: literals[1], currentFile: literals[2], args: literals.slice(3) };
-  }
-
-  for (const [code, spec] of Object.entries(tsSpecs)) {
-    const reference = pythonSpecs[code];
-    assert.ok(reference, `Python 进度注册表里没有 ${code}`);
-    assert.equal(spec.status, reference.status, `${code} 的 status 与 Python 不一致`);
-    assert.equal(spec.currentFile, reference.currentFile, `${code} 的 current_file 约定与 Python 不一致`);
-    assert.deepEqual(
-      spec.args.slice().sort(),
-      reference.args.slice().sort(),
-      `${code} 的 message_args 与 Python 允许的键不一致`,
-    );
-  }
+test("production asset pins match the reviewed model file list", async () => {
+  const {models} = await readJson("assets.json");
+  assert.equal(models.pinnedBy, "worker-ts/src/asr/model-assets.ts");
+  const hashes = pinnedAssetHashes();
+  const paths = Object.keys(hashes).sort();
+  assert.deepEqual(paths, Object.keys(MODEL_DOWNLOAD_SOURCES).sort());
+  const inventory = paths.map((file) => file + "=" + hashes[file]).join("\n");
+  assert.equal(createHash("sha256").update(inventory).digest("hex"), models.inventorySha256);
 });
 
 test("runtime pins agree across worker package, assets and deno config", async () => {
@@ -219,21 +118,7 @@ test("production reference and golden cover every fixture", async () => {
   assert.equal(policy.dither, 0, "门禁必须用 dither=0，生产 dither=1.0 不可逐位复现");
   assert.equal(policy.textCerTolerance, 0.005, "CER 阈值必须与产品规格的 0.5 个百分点一致");
 
-  const fixtureIds = manifest.fixtures.map((item) => item.id).sort();
-  assert.deepEqual(Object.keys(reference.cases).sort(), fixtureIds,
-    "生产基线必须覆盖全部 fixture");
-
-  for (const fixture of manifest.fixtures) {
-    assert.equal(reference.cases[fixture.id].wav_sha256, fixture.sha256,
-      `${fixture.id} 的生产基线绑定的是另一份音频`);
-    const empty = reference.cases[fixture.id].empty === true;
-    if (empty) {
-      assert.equal(fixture.source, null, "只有静音用例允许期望空转写");
-    } else {
-      assert.ok(reference.cases[fixture.id].segments.length > 0,
-        `${fixture.id} 的生产基线没有任何分段`);
-    }
-  }
+  validateReference(reference, manifest, policy);
 
   const platforms = await readdir(resolve(gateRoot, "golden"), {withFileTypes: true});
   const platformDirs = platforms.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
@@ -254,4 +139,20 @@ test("production reference and golden cover every fixture", async () => {
         `${platform}/${fixture.id} 的全文必须等于逐段文本以空格拼接`);
     }
   }
+});
+
+test("an independent reference must describe the complete original audio", async () => {
+  const manifest = await readJson("fixtures/manifest.json");
+  const reference = await readJson("golden/production-reference.json");
+  const policy = await readJson("golden/policy.json");
+  const speech = reference.cases["speech-12s"];
+  const dialogue = reference.cases["dialogue-32s"];
+  const checkSpeech = (changes) => validateReference({
+    ...reference, cases: {...reference.cases, "speech-12s": {...speech, ...changes}},
+  }, manifest, policy);
+
+  assert.throws(() => validateReference({...reference, cases: {}}, manifest, policy), /全部样本/);
+  assert.throws(() => checkSpeech({wav_sha256: dialogue.wav_sha256}), /不同的 WAV/);
+  assert.throws(() => checkSpeech({segments: [[0, 12001]]}), /分段重叠或越界/);
+  assert.throws(() => checkSpeech({text: "", segment_texts: [""]}), /空白分段/);
 });

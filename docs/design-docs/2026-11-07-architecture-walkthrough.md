@@ -3,6 +3,7 @@
 - 日期：2026-11-07
 - 适用版本：桌面端 `0.5.0`（[tauri.conf.json](../../app/src-tauri/tauri.conf.json)），desktop-worker contract `11`
 - 本文记录 v0.5.0 的代码、目录与当时的审查结果。当前版本的代码入口、契约和三种笔记处理流程见 [Locus 架构](../ARCHITECTURE.md)。
+- 文中 Python 模块的路径以 `worker/worker_core/` 为起点。可用 `git show 33eca211d8eaffb234edf5da2cf46f7776b4435c:worker/worker_core/cli.py` 查阅退役前的源码，将 `cli.py` 替换为所需模块即可。
 - 本文目标：让没有接触过本仓库的人，按文档顺序读完后能定位每条主链路的入口、产物和边界
 
 ## 1 顶层目录
@@ -10,7 +11,7 @@
 | 路径 | 职责 | 归属 | 事实依据 |
 | --- | --- | --- | --- |
 | `app/` | Tauri 宿主 + React/TypeScript 界面。所有桌面功能的第一入口 | 主线 | [AGENTS.md](../../AGENTS.md)、[lib.rs](../../app/src-tauri/src/lib.rs) |
-| `worker/` | Python worker：下载、媒体校验、音频提取、ASR、网页保存、工作间 | 主线 | [cli.py](../../worker/worker_core/cli.py)、[pipeline_runtime/orchestration.py](../../worker/worker_core/pipeline_runtime/orchestration.py) |
+| `worker/` | Python worker：下载、媒体校验、音频提取、ASR、网页保存、工作间 | 主线 | `cli.py`、`pipeline_runtime/orchestration.py` |
 | `server/` | Fastify + Prisma + SQLite：账号、OTP、激活码、额度、LLM/AnySearch 结账、后台页 | 主线 | [server.ts](../../server/src/server.ts)、[schema.prisma](../../server/prisma/schema.prisma) |
 | `contracts/` | 跨语言契约：desktop-worker、网页保存、网页宿主、任务产物事务、平台 URL 支持 | 主线共用边界 | `contracts/*.json`（5 个文件） |
 | `scripts/` | 文档校验、版本检查、安装包构建、开发辅助 | 支撑 | [AGENTS.md](../../AGENTS.md) |
@@ -124,8 +125,8 @@ sequenceDiagram
 1. 前端在 [useTaskProcessingController.ts](../../app/src/features/workflow/useTaskProcessingController.ts) 中提交，先用 `canProcessWithAccount` 判断激活状态。
 2. Rust 侧 `process_video` 在 [video_processing/url_processing.rs](../../app/src-tauri/src/video_processing/url_processing.rs) 中做 URL 规范化、缓存命中、lane 准入与进程启动。
 3. 命令模式由 [command.rs](../../app/src-tauri/src/worker_runtime/command.rs) 决定：`--request-stdin`、`--process-local-media-stdin`、`--retry-insights-stdin`、`--resolve-source-stdin`、`--save-web-page-stdin`。
-4. Python 侧 [cli.py](../../worker/worker_core/cli.py) 解析模式，[worker_service.py](../../worker/worker_core/worker_service.py) 做请求校验，[pipeline_runtime/orchestration.py](../../worker/worker_core/pipeline_runtime/orchestration.py) 串起下载、媒体准备、转写与任务落盘。
-5. 阶段枚举在 [models.py](../../worker/worker_core/models.py)：`waiting_input → video_extracting → video_translating → title_generating → completed/partial_completed/failed`。其中 `video_translating` 表示音频转文字，`translating` 是历史命名。
+4. Python 侧 `cli.py` 解析模式，`worker_service.py` 做请求校验，`pipeline_runtime/orchestration.py` 串起下载、媒体准备、转写与任务落盘。
+5. 阶段枚举在 `models.py`：`waiting_input → video_extracting → video_translating → title_generating → completed/partial_completed/failed`。其中 `video_translating` 表示音频转文字，`translating` 是历史命名。
 6. 文字稿先落盘，AI 总结不在同一次 worker 调用中生成。前端在任务成功后单独发起 `RetryInsights(title)`；标题生成失败会把整个任务标成 `partial_completed`，这是 [noteTitleSubmission.ts](../../app/src/features/workflow/noteTitleSubmission.ts) 与 [workflow.ts](../../app/src/workflow.ts) 的现有行为。
 
 平台下载实现按站点拆分，`douyin`、`xiaohongshu`、`bilibili` 各有独立的 fallback 模块；通用路径在 `media.py`、`media_preparation.py`、`pipeline_runtime/orchestration.py`。字幕可用时优先使用平台字幕，否则调用本地 SenseVoice Small（ONNX 或 PyTorch）。
@@ -151,8 +152,8 @@ sequenceDiagram
 
 关键事实：
 
-- URL 准入在 [web_page_contract.py](../../worker/worker_core/web_page_contract.py)：仅 `http/https`，禁止内网/保留域/非全局 IP/内嵌凭据，长度上限 16384。
-- 网页契约版本为 `2`，单消息上限 40 MiB，正文上限 2 MiB，Markdown 上限 4 MiB，见 [web_page_contract.py](../../worker/worker_core/web_page_contract.py)。
+- URL 准入在 `web_page_contract.py`：仅 `http/https`，禁止内网/保留域/非全局 IP/内嵌凭据，长度上限 16384。
+- 网页契约版本为 `2`，单消息上限 40 MiB，正文上限 2 MiB，Markdown 上限 4 MiB，见 `web_page_contract.py`。
 - helper 的 manifest 使用 `schema_version == 1`，二进制上限 128 MiB，启动前校验大小与 SHA-256，见 [native_webview_host.rs](../../app/src-tauri/src/worker_runtime/native_webview_host.rs)。
 - 网页任务整体 watchdog 为 90 秒绝对超时，见 [watchdog.rs](../../app/src-tauri/src/worker_runtime/runner/watchdog.rs)。
 - 网页任务使用独立 schema 版本 `4`，与视频任务 `3` 分开，见 [task_manifest.rs](../../app/src-tauri/src/task_manifest.rs)。
@@ -202,7 +203,7 @@ sequenceDiagram
 AI 结账：
 
 - 每次 LLM 调用前单独结账，`requestId` 由 `target + 调用序号` 派生；服务端在同一事务里写使用事件并扣减额度，唯一键保证重放不会重复扣费，见 [prismaStore/entitlements.ts](../../server/src/prismaStore/entitlements.ts)。
-- worker 侧 `max_retries = 0`，一次调用对应一次额度；多步生成与人工重试会消耗多次额度，见 [llm.py](../../worker/worker_core/llm.py) 与 [ai_runtime.py](../../worker/worker_core/ai_runtime.py)。
+- worker 侧 `max_retries = 0`，一次调用对应一次额度；多步生成与人工重试会消耗多次额度，见 `llm.py` 与 `ai_runtime.py`。
 - 结账只发生在 AI 调用前，文字稿本身不需要 LLM 额度。
 - `draft` 目标还会走 AnySearch 结账；该接口只校验会话，不扣额度，测试中明确写明“无配额、无可幂等消费对象”，见 [desktopLlm.ts](../../server/src/routes/desktopLlm.ts)。
 
@@ -213,7 +214,7 @@ AI 结账：
 `contracts/desktop-worker-contract.json` 是桌面端与 worker 的共享契约，当前版本 `11`：
 
 - [desktop-worker-contract.json](../../contracts/desktop-worker-contract.json) 的 `contractVersion`
-- [desktop_contract.py](../../worker/worker_core/desktop_contract.py) 的 `DESKTOP_WORKER_CONTRACT_VERSION`
+- `desktop_contract.py` 的 `DESKTOP_WORKER_CONTRACT_VERSION`
 - [lib.rs](../../app/src-tauri/src/lib.rs) 的 `DESKTOP_WORKER_CONTRACT_VERSION`
 
 同一契约在四种语言里手工维护：
@@ -223,7 +224,7 @@ AI 结账：
 | JSON | `contracts/desktop-worker-contract.json` | 1946 |
 | TypeScript 运行时校验 | [desktopWorkerProtocol.ts](../../app/src/desktopWorkerProtocol.ts) | 622 |
 | Rust 终态校验 | [result_protocol.rs](../../app/src-tauri/src/worker_runtime/result_protocol.rs) | 1459 |
-| Python 请求/进度校验 | [requests.py](../../worker/worker_core/requests.py)、[progress_events.py](../../worker/worker_core/progress_events.py) | 524 + 390 |
+| Python 请求/进度校验 | `requests.py`、`progress_events.py` | 524 + 390 |
 
 设计收益是闭集校验明确、失败码稳定、三端测试可对照。代价是每次契约变更要同步改 JSON、TypeScript、Rust、Python 与测试，仓库里没有 codegen。`progress` 的 `stage` 枚举故意不包含 `draft_generating`，而 `task.error.stage` 包含它，TypeScript 测试注释解释了原因：草稿生成属于局部动作，不进入全量任务的进度阶段。阅读契约时不能把两处枚举当成同一集合。
 
@@ -232,7 +233,7 @@ AI 结账：
 - 每个任务目录含 `frameq-task.json`、`transcript/`、`ai/`、`article/`，视频任务另有 `video/`、`audio/`。
 - 视频任务 schema `3`，网页任务 schema `4`，见 [task_manifest.rs](../../app/src-tauri/src/task_manifest.rs)。
 - 允许的产物键是闭集，见 [schema.rs](../../app/src-tauri/src/task_manifest/schema.rs)：`video`、`audio`、`transcript_txt`、`transcript_md`、`article_txt`、`article_md`、`segments`、`summary`、`mindmap`、`insights`、`insights_md`、`preference_snapshot`、`dissection`、`dissection_md`、`draft`。
-- 写入采用事务日志：worker 与 Rust 都实现 `.frameq-artifact-transaction.json`，固定 16 个目标路径，支持崩溃恢复，见 [transaction.rs](../../app/src-tauri/src/task_manifest/transaction.rs) 与 [task_transaction.py](../../worker/worker_core/task_transaction.py)。
+- 写入采用事务日志：worker 与 Rust 都实现 `.frameq-artifact-transaction.json`，固定 16 个目标路径，支持崩溃恢复，见 [transaction.rs](../../app/src-tauri/src/task_manifest/transaction.rs) 与 `task_transaction.py`。
 - Rust 是 UI 读取产物的权威层：校验 worker 返回、拒绝敏感路径、原子提交 manifest，并把历史任务扫描成侧边栏数据。
 
 ### 4.3 进程监督与超时
@@ -271,10 +272,10 @@ AI 结账：
 
 1. 规则与总览：`AGENTS.md`、`RULES.md`、`README.md` 的架构图与产物说明。
 2. 现有代码审计：`docs/design-docs/code-audit-uml.md`。它提供模块清单、调用关系和风险清单，但基线是 contract `9`，阅读时以本文和当前代码为准。
-3. 共享契约：[desktop-worker-contract.json](../../contracts/desktop-worker-contract.json)、[desktopWorkerProtocol.ts](../../app/src/desktopWorkerProtocol.ts)、[result_protocol.rs](../../app/src-tauri/src/worker_runtime/result_protocol.rs)、[requests.py](../../worker/worker_core/requests.py)、[progress_events.py](../../worker/worker_core/progress_events.py)。
+3. 共享契约：[desktop-worker-contract.json](../../contracts/desktop-worker-contract.json)、[desktopWorkerProtocol.ts](../../app/src/desktopWorkerProtocol.ts)、[result_protocol.rs](../../app/src-tauri/src/worker_runtime/result_protocol.rs)、`requests.py`、`progress_events.py`。
 4. Rust 宿主：[lib.rs](../../app/src-tauri/src/lib.rs)、[worker_runtime/runner.rs](../../app/src-tauri/src/worker_runtime/runner.rs)、[watchdog.rs](../../app/src-tauri/src/worker_runtime/runner/watchdog.rs)、[task_manifest.rs](../../app/src-tauri/src/task_manifest.rs)、[video_processing/url_processing.rs](../../app/src-tauri/src/video_processing/url_processing.rs)。
-5. Worker：[cli.py](../../worker/worker_core/cli.py)、[worker_service.py](../../worker/worker_core/worker_service.py)、[pipeline_runtime/orchestration.py](../../worker/worker_core/pipeline_runtime/orchestration.py)、[media_preparation.py](../../worker/worker_core/media_preparation.py)、[media.py](../../worker/worker_core/media.py)、[asr_runtime/](../../worker/worker_core/asr_runtime)、[task_store.py](../../worker/worker_core/task_store.py)。
-6. AI：[pipeline_runtime/insights.py](../../worker/worker_core/pipeline_runtime/insights.py)、[worker_application/insight_retry.py](../../worker/worker_core/worker_application/insight_retry.py)、[ai_runtime.py](../../worker/worker_core/ai_runtime.py)、[llm.py](../../worker/worker_core/llm.py)。
+5. Worker：`cli.py`、`worker_service.py`、`pipeline_runtime/orchestration.py`、`media_preparation.py`、`media.py`、`asr_runtime/`、`task_store.py`。
+6. AI：`pipeline_runtime/insights.py`、`worker_application/insight_retry.py`、`ai_runtime.py`、`llm.py`。
 7. 前端：[App.tsx](../../app/src/App.tsx)、[useTaskProcessingController.ts](../../app/src/features/workflow/useTaskProcessingController.ts)、[useInsightGenerationController.ts](../../app/src/features/insightPreferences/useInsightGenerationController.ts)、`features/results/processingWorkspaceModel.ts`。
 8. 服务端：[server.ts](../../server/src/server.ts)、[routes/desktopAuth.ts](../../server/src/routes/desktopAuth.ts)、[routes/desktopAccount.ts](../../server/src/routes/desktopAccount.ts)、[routes/desktopLlm.ts](../../server/src/routes/desktopLlm.ts)、[prismaStore/entitlements.ts](../../server/src/prismaStore/entitlements.ts)、[schema.prisma](../../server/prisma/schema.prisma)。
 
@@ -312,7 +313,7 @@ AI 结账：
 
 ### 6.7 下载命令没有硬超时
 
-[media.py](../../worker/worker_core/media.py) 的 `run_command` 调用外部 `yt-dlp`/`ffmpeg` 时不传 `timeout`，依赖 Rust 侧 45 分钟 idle watchdog 兜底。子进程只要持续输出进度，8 小时绝对上限才会触发。`tech-debt-tracker.md` 已登记为中等优先级，修改时需要同时保证字幕探测、平台 fallback 与取消语义不被破坏。
+`media.py` 的 `run_command` 调用外部 `yt-dlp`/`ffmpeg` 时不传 `timeout`，依赖 Rust 侧 45 分钟 idle watchdog 兜底。子进程只要持续输出进度，8 小时绝对上限才会触发。`tech-debt-tracker.md` 已登记为中等优先级，修改时需要同时保证字幕探测、平台 fallback 与取消语义不被破坏。
 
 ### 6.8 AnySearch 结账只鉴权不扣额度
 
@@ -326,7 +327,7 @@ AI 结账：
 
 - 顶层 `data/` 是空目录，未出现在 `AGENTS.md` 目录地图，也没有被 `.gitignore` 覆盖。
 - `nonexistent/`、`work/`、`.worktrees/`、`.screenshots/`、`design-qa.md` 是本地测试或工具残留。
-- `models/models--Qwen--Qwen3-ASR-0.6B/` 存在完整缓存，但 `worker/` 中没有任何 Qwen ASR 引用；当前登记模型只有 `iic/SenseVoiceSmall` 与 `iic/SenseVoiceSmall-onnx`，见 [model_download.py](../../worker/worker_core/model_download.py) 与 [progress_events.py](../../worker/worker_core/progress_events.py)。这份缓存属于本地实验残留，不参与运行。
+- `models/models--Qwen--Qwen3-ASR-0.6B/` 存在完整缓存，但 `worker/` 中没有任何 Qwen ASR 引用；当前登记模型只有 `iic/SenseVoiceSmall` 与 `iic/SenseVoiceSmall-onnx`，见 `model_download.py` 与 `progress_events.py`。这份缓存属于本地实验残留，不参与运行。
 
 ### 6.11 双 Store 实现的漂移风险
 

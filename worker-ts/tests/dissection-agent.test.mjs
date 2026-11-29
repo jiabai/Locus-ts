@@ -77,7 +77,10 @@ test("a valid delivery produces worker-owned provenance and one progress event",
   assert.deepEqual(runtime.calls[0].toolNames, ["submit_dissection"]);
   assert.equal(runtime.calls[0].messages.length, 2);
   assert.equal(runtime.calls[0].messages[0].role, "system");
-  assert.ok(runtime.calls[0].messages[0].content.includes("submit_dissection"));
+  assert.equal(runtime.calls[0].messages[0].content,
+    "You are the transcript dissection agent. Analyze the supplied "
+    + "transcript and deliver the complete report using submit_dissection. Resolve any validation "
+    + "feedback using the transcript, then resubmit. Plain replies do not deliver a report.");
   assert.ok(runtime.calls[0].messages[1].content.includes("Legal sourceChunkIds: [1]"));
   assert.deepEqual(events, [{
     stage: "insights_generating", progress: 70,
@@ -114,7 +117,9 @@ test("validation feedback names the category and the model can resubmit", async 
   assert.equal(runtime.calls.length, 2);
   const feedback = runtime.calls[1].messages.at(-1);
   assert.equal(feedback.role, "tool");
-  assert.ok(feedback.content.includes("quotation_provenance"), feedback.content);
+  assert.equal(feedback.content, "Report rejected. Validation category: quotation_provenance. "
+    + "Submit the complete report with exactly the required fields, "
+    + "valid sourceChunkIds and verbatim transcript quotations. Use only supplied transcript evidence.");
   assert.equal(
     feedback.content,
     dissectionRejectionFeedback(new DissectionGenerationError(

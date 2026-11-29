@@ -42,9 +42,7 @@ export const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
 export const PROGRESS_EVENT_MIN_INTERVAL_MS = 100;
 export const PROGRESS_EVENT_MIN_PERCENT_STEP = 1;
 
-// 进度事件编码与状态沿用 Python 的 `MODEL_PROGRESS_REGISTRY`，字段名保持 snake_case，
-// 因为这条事件流直接进桌面 UI。`scripts/tests/asr-verification-assets.test.mjs`
-// 会把这张表与 Python 注册表逐项比对。
+// 进度事件直接进入桌面 UI。事件状态、current_file 和消息参数由桌面契约校验。
 export const MODEL_PROGRESS_SPECS = {
   'model.download.preparing': {status: 'started', currentFile: 'forbidden', messageArgs: ['model']},
   'model.primary.downloading': {status: 'downloading', currentFile: 'forbidden', messageArgs: ['model']},

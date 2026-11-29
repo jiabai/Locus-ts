@@ -1,7 +1,6 @@
 // 生产模型资产的固定哈希与目录约定。
 // 这是 TypeScript 侧的唯一事实来源：门禁的完整性校验和打包指纹都从这里读。
-// 必须与 worker/worker_core/model_download.py 的 ONNX_REQUIRED_ASSET_HASHES 逐项一致，
-// 由 scripts/tests/asr-verification-assets.test.mjs 在 CI 上守卫。
+// scripts/tests/asr-verification-assets.test.mjs 用已审阅的独立清单摘要检测变动。
 
 export const SENSEVOICE_MODEL_ID = 'iic/SenseVoiceSmall-onnx';
 export const VAD_MODEL_ID = 'iic/speech_fsmn_vad_zh-cn-16k-common-onnx';

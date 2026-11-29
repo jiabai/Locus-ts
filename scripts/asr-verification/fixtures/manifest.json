@@ -1,5 +1,5 @@
 {
-  "note": "fixture 由 tools/make-fixtures.mjs 从本地语料裁剪生成；语料不入库，fixture 入库并由 sha256 固定。重新生成会改变哈希，须同时重建 golden。",
+  "note": "tools/make-fixtures.mjs 从本地语料按采样点裁剪 WAV。清单中的 SHA-256 用于复核重建结果。",
   "sampleRate": 16000,
   "fixtures": [
     {

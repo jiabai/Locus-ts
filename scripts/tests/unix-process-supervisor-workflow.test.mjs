@@ -22,7 +22,7 @@ const watchdogTestsPath = resolve(
   "app/src-tauri/src/worker_runtime/runner/tests/watchdog.rs",
 );
 
-test("runs native process fixtures on macOS and Windows with an explicit real Python", async () => {
+test("runs native process fixtures with Node on macOS and Windows", async () => {
   const workflow = await readFile(workflowPath, "utf8");
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /permissions:\s*\r?\n\s+contents: read/);
@@ -32,9 +32,10 @@ test("runs native process fixtures on macOS and Windows with an explicit real Py
   assert.match(workflow, /uses:\s*actions\/checkout@v5/);
   assert.doesNotMatch(workflow, /actions\/checkout@v4|node20/i);
   assert.match(workflow, /uses:\s*dtolnay\/rust-toolchain@stable/);
-  assert.match(workflow, /uses:\s*actions\/setup-python@v7/);
-  assert.match(workflow, /python-version:\s*"3\.12"/);
-  assert.match(workflow, /APP_PROCESS_TEST_PYTHON:\s*\$\{\{ steps\.process-python\.outputs\.python-path \}\}/);
+  const cargoJob = workflow.slice(workflow.indexOf("  cargo-test:"));
+  assert.match(cargoJob, /uses:\s*actions\/setup-node@v5/);
+  assert.match(cargoJob, /run:\s*npm ci --prefix worker-ts/);
+  assert.doesNotMatch(workflow, /setup-python|APP_PROCESS_TEST_PYTHON|setup-uv/);
   assert.match(
     workflow,
     /run:\s*cargo test --manifest-path app\/src-tauri\/Cargo\.toml\s*(?:\r?\n|$)/,

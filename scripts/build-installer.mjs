@@ -16,7 +16,7 @@ import {
 
 const validTargets = new Set(["windows-x64", "macos-arm64"]);
 const defaultDenoVersion = "v2.9.1";
-const defaultYtdlpVersion = "2026.11.23";
+export const defaultYtdlpVersion = "2026.11.23";
 const ytdlpSha256ByTarget = {
   "windows-x64": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
   "macos-arm64": "57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb",

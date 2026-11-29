@@ -901,19 +901,14 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Runs real Python CLI processes; requires the installed worker Python environment"]
-    fn webpage_python_cli_retries_match_rust_authoritative_source() {
+    fn webpage_worker_cli_retries_match_rust_authoritative_source() {
         let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..").canonicalize().unwrap();
-        let python = std::env::var_os("APP_STORAGE_TEST_PYTHON")
-            .map(std::path::PathBuf::from).unwrap_or_else(|| project.join(
-                if cfg!(windows) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" }
-            ));
         let root = task_manifest::web_tests::output_root();
-        let output = std::process::Command::new(python)
-            .arg(project.join("worker/tests/helpers/web_result_interop.py"))
-            .arg(&root).env("PYTHONPATH", project.join("worker"))
-            .env("PYTHONUTF8", "1").env("PYTHONDONTWRITEBYTECODE", "1")
+        // Node 从工作目录定位脚本。数据目录保留宿主传给 worker 的 Windows 扩展路径前缀。
+        let output = std::process::Command::new("node")
+            .arg("worker-ts/tests/helpers/web-result-interop.mjs")
+            .arg(&root)
             .current_dir(&project).output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         let lines = output.stdout.split(|byte| *byte == b'\n')

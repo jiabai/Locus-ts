@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { MODEL_PROGRESS_SPECS } from "../../worker-ts/src/asr/model-download.ts";
+import { WORKER_PROGRESS_SPECS, WORKER_PROGRESS_STAGES } from "../../worker-ts/src/protocol/events.ts";
 
 // TypeScript worker 的线协议守卫：前缀、契约版本、两条进度事件表必须与
-// `contracts/desktop-worker-contract.json` 和 Python 的进度注册表逐项一致。
+// `contracts/desktop-worker-contract.json` 的进度注册表逐项一致。
 // 宿主按前缀分流 stderr、按 message_code 决定读哪些参数，漂移会直接表现为丢事件或判异常。
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -30,38 +32,6 @@ function numberConsts(source) {
   return found;
 }
 
-function parseWorkerProgressTable(source) {
-  const table = {};
-  for (const match of source.matchAll(/^ {2}'([a-z.]+)': \{allowedArgs: \[([^\]]*)\]\},$/gm)) {
-    table[match[1]] = [...match[2].matchAll(/'([^']+)'/g)].map((item) => item[1]);
-  }
-  return table;
-}
-
-function parseModelProgressTable(source) {
-  const table = {};
-  for (const match of source.matchAll(
-    /^ {2}'([a-z.]+)': \{status: '([a-z]+)', currentFile: '(required|forbidden)', messageArgs: \[([^\]]*)\]\},$/gm,
-  )) {
-    table[match[1]] = {
-      status: match[2],
-      current_file: match[3],
-      allowedArgs: [...match[4].matchAll(/'([^']+)'/g)].map((item) => item[1]),
-    };
-  }
-  return table;
-}
-
-function parsePythonWorkerRegistry(source) {
-  const block = source.match(/WORKER_PROGRESS_REGISTRY[^=]*=\s*\{([\s\S]*?)\n\}/)?.[1];
-  assert.ok(block, "progress_events.py 缺少 WORKER_PROGRESS_REGISTRY");
-  const table = {};
-  for (const match of block.matchAll(/"([a-z.]+)":\s*WorkerProgressSpec\(([^)]*)\)/g)) {
-    table[match[1]] = [...match[2].matchAll(/"([^"]*)"/g)].map((item) => item[1]);
-  }
-  return table;
-}
-
 test("protocol constants match the desktop contract", async () => {
   const contract = await readJson("contracts", "desktop-worker-contract.json");
   const source = await readFile(resolve(workerRoot, "src/protocol/contract.ts"), "utf8");
@@ -82,58 +52,26 @@ test("protocol constants match the desktop contract", async () => {
   );
 });
 
-test("worker progress events match the contract and the python registry", async () => {
+test("worker progress events match the desktop registry", async () => {
   const contract = await readJson("contracts", "desktop-worker-contract.json");
-  const source = await readFile(resolve(workerRoot, "src/protocol/events.ts"), "utf8");
-  const typescript = parseWorkerProgressTable(source);
-  const expected = contract.progressEvents.worker.messageCodes;
-
-  assert.ok(Object.keys(typescript).length >= 20, "events.ts 的进度表没有解析出来");
-  assert.deepEqual(
-    Object.keys(typescript).sort(),
-    Object.keys(expected).sort(),
-    "进度事件码必须与契约完全一致",
-  );
-  for (const [code, allowedArgs] of Object.entries(typescript)) {
-    assert.deepEqual(allowedArgs, expected[code].allowedArgs, `${code} 的 allowedArgs 与契约不一致`);
-  }
-
-  const python = parsePythonWorkerRegistry(
-    await readFile(resolve(repositoryRoot, "worker/worker_core/progress_events.py"), "utf8"),
-  );
-  assert.deepEqual(
-    Object.keys(typescript).sort(),
-    Object.keys(python).sort(),
-    "进度事件码必须与 Python 注册表一致",
-  );
-  for (const [code, allowedArgs] of Object.entries(typescript)) {
-    assert.deepEqual(allowedArgs, python[code], `${code} 的 allowedArgs 与 Python 不一致`);
-  }
+  assert.deepEqual(WORKER_PROGRESS_SPECS, contract.progressEvents.worker.messageCodes);
 });
 
 test("model download events match the contract", async () => {
   const contract = await readJson("contracts", "desktop-worker-contract.json");
-  const source = await readFile(resolve(workerRoot, "src/asr/model-download.ts"), "utf8");
-  const typescript = parseModelProgressTable(source);
-  const expected = contract.progressEvents.asrModelDownload.messageCodes;
-
-  assert.ok(Object.keys(typescript).length >= 8, "model-download.ts 的进度表没有解析出来");
-  for (const [code, spec] of Object.entries(typescript)) {
-    const reference = expected[code];
-    assert.ok(reference, `契约里没有 ${code}`);
-    assert.equal(spec.status, reference.status, `${code} 的 status 与契约不一致`);
-    assert.equal(spec.current_file, reference.current_file, `${code} 的 current_file 约定与契约不一致`);
-    assert.deepEqual(spec.allowedArgs, reference.allowedArgs, `${code} 的 allowedArgs 与契约不一致`);
-  }
+  // 宿主仍可读取历史归档下载事件。ONNX 下载逐个文件报告进度。
+  const expected = Object.entries(contract.progressEvents.asrModelDownload.messageCodes)
+    .filter(([code]) => !code.startsWith("model.archive."));
+  const actual = Object.entries(MODEL_PROGRESS_SPECS).map(([code, spec]) => [
+    code, {status: spec.status, current_file: spec.currentFile, allowedArgs: spec.messageArgs},
+  ]);
+  assert.deepEqual(Object.fromEntries(actual), Object.fromEntries(expected));
 });
 
 test("worker stages match the contract's stage list", async () => {
-  const source = await readFile(resolve(workerRoot, "src/protocol/events.ts"), "utf8");
-  const block = source.match(/WORKER_PROGRESS_STAGES = \[([\s\S]*?)\] as const;/)?.[1];
-  assert.ok(block, "events.ts 缺少 WORKER_PROGRESS_STAGES");
-  const stages = [...block.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-  assert.ok(stages.includes("video_transcribing"));
-  assert.equal(new Set(stages).size, stages.length, "stage 不能重复");
+  const contract = await readJson("contracts", "desktop-worker-contract.json");
+  assert.deepEqual(WORKER_PROGRESS_STAGES, contract.progressEvents.fieldSchemas.stage.enum);
+  assert.equal(new Set(WORKER_PROGRESS_STAGES).size, WORKER_PROGRESS_STAGES.length);
 });
 
 test("the local media request parser matches the contract's request shape", async () => {
@@ -198,10 +136,9 @@ test("the cli registers only the modes implemented in this package", async () =>
   assert.equal(contract.aiGeneration.command, "retry_insights");
 });
 
-test("the retry request parser matches the contract and the Python field set", async () => {
+test("the retry parser accepts the desktop request fields and the two draft fields", async () => {
   const contract = await readJson("contracts", "desktop-worker-contract.json");
   const source = await readFile(resolve(workerRoot, "src/protocol/retry-request.ts"), "utf8");
-  const python = await readFile(resolve(repositoryRoot, "worker/worker_core/requests.py"), "utf8");
 
   const readFields = (text, pattern, name) => {
     const block = text.match(pattern)?.[1];
@@ -214,16 +151,8 @@ test("the retry request parser matches the contract and the Python field set", a
     /const RETRY_REQUEST_FIELDS = new Set\(\[([\s\S]*?)\]\);/,
     "TS RETRY_REQUEST_FIELDS",
   );
-  assert.deepEqual(
-    fields,
-    readFields(
-      python,
-      /RETRY_REQUEST_FIELDS = frozenset\(\s*\{([\s\S]*?)\}\s*\)/,
-      "Python RETRY_REQUEST_FIELDS",
-    ),
-    "字段集合必须与 Python 完全一致",
-  );
   const shape = contract.aiGeneration.request;
+  assert.deepEqual(fields, [...Object.keys(shape.properties), "insight_id", "platform"].sort());
   assert.deepEqual(shape.required.slice().sort(), ["output_language", "target", "task_id"]);
   assert.equal(shape.additionalProperties, false);
   for (const key of Object.keys(shape.properties)) {

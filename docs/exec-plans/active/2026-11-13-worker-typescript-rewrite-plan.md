@@ -260,7 +260,7 @@
 ## Context and Orientation
 
 - 产品与 ASR 设计：`docs/product-specs/2026-11-13-worker-typescript-rewrite.md`、`docs/design-docs/2026-11-13-typescript-worker-asr-boundary.md`。
-- Python worker：`worker/worker_core/cli.py`、`asr_runtime/`、`model_download.py`、`pipeline_runtime/`、`*_agent.py`、`storage_validation.py`。
+- 当前 worker 入口及测试基准见 [worker 开发说明](../../../worker-ts/README.md)。本计划记录迁移时的 Python 对照实验，可在提交 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 中追溯旧实现。
 - 桌面宿主与契约：`app/src-tauri/src/worker_runtime/`、`settings.rs`、`data_storage_validation.rs`、`contracts/desktop-worker-contract.json`。
 - 构建与验证：`scripts/build-installer.mjs`、`app/src-tauri/tauri.conf.json`、`docs/EXECUTION_GATES.md`；当前待验证事项见 `docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-gaps.md`。
 
@@ -331,8 +331,8 @@
   --cache-dir <缓存目录>`。它直接导入生产代码 `worker-ts/src/asr`，依次断言资产 SHA-256、分段与
   `golden/production-reference.json` 逐毫秒相同、文本与本机 `golden/<平台>/` 逐字相同且相对生产基线
   CER ≤ 0.5 个百分点。改动 ASR 代码或模型资产后必须复跑；失败时不得修改 golden 或阈值绕过，除非另行
-  记录理由并重新评审基线。配套 `npm --prefix worker-ts test`（20 项，不需要模型）覆盖接口与失败语义，
-  `node --test scripts/tests/asr-verification-assets.test.mjs`（5 项）覆盖资产与边界守卫。
+  记录理由并重新评审基线。配套 `npm --prefix worker-ts test` 无需模型，覆盖接口与失败语义。
+  `node --test scripts/tests/asr-verification-assets.test.mjs` 检查生产资产、固定样本和适配器边界。
 
 - **功能与契约**　逐入口验证请求、进度、结果、错误码、超时和取消。覆盖本版任务续写、历史合集、数据位置移动、BYOK 连接、工作间各目标与失败恢复，执行 `docs/EXECUTION_GATES.md` 中的相关检查。
 - **模型设置与缓存**　验证全新配置默认 ONNX，非法模型在下载或创建任务前失败。分别验证缓存就绪、缺失和损坏，并以固定音频验证离线转写。
@@ -361,7 +361,7 @@
 
 ## Outcomes & Retrospective
 
-桌面宿主已通过随包 Deno 运行 TypeScript worker。视频链接、本地媒体、网页保存、六个生成目标、模型准备、来源解析、存储校验和 BYOK 连接测试均已接入。发行版使用独立 yt-dlp 和 SenseVoice Small ONNX。Python 参考实现用于开发验证。
+桌面宿主已通过随包 Deno 运行 TypeScript worker。视频链接、本地媒体、网页保存、六个生成目标、模型准备、来源解析、存储校验和 BYOK 连接测试均已接入。发行版使用独立 yt-dlp 和 SenseVoice Small ONNX。开发验证使用已提交的契约、测试样本和独立 ASR 参考结果。
 
 Windows x64 已验证固定音频、官方 yt-dlp 下载，以及从 NSIS 包解出的 Deno、ONNX Runtime 与 VC++ 依赖。11 月 28 日的离线转写产生 58 个字符。详细测试条件与产物记录见本计划的 Validation and Acceptance。
 
@@ -369,6 +369,6 @@ Windows x64 已验证固定音频、官方 yt-dlp 下载，以及从 NSIS 包解
 
 - Decision: 小红书传输层复用同一套 `DownloadToPathOptions` 与主路径 runner 语义：页面 GET 与媒体流共用一个 `FetchXiaohongshuHttpClient`（按主机记忆 Cookie），视频流 2 GiB/120 秒无进展、字幕 2 MiB/30 秒，字幕地址限定 `xhscdn.com` 与 `xiaohongshu.com` 的 https。Rationale: 小红书未登录页面就会下发 Cookie，媒体 CDN 校验 Referer 与 Cookie，拆成两个客户端会让真实下载概率性失败；字幕是可选产物，任何失败都必须收敛成「没有字幕」，不能把 2 MiB 上限或主机白名单错误抛进视频任务的失败码。`urllib.parse` 的语义（主机大小写保留、`parse_qs` 丢空值、`geturl` 只小写 scheme）单独复刻在 `url.ts`，因为 `new URL` 会改写清单里的规范 URL。Date/Author: 2026-11-16 / Codex。
 - Decision: 平台传输层记录响应头时删掉 `Content-Encoding`，由 `fetch` 独占解压；`decodeResponseBody` 的解压分支只服务直接传入压缩正文的调用方。Rationale: Node 22.22.2 的 undici 与 Deno 2.9.1 都在读取正文时解压并保留响应头，若按头再解一次，所有 B 站与小红书请求都会以「正文无法解码」失败（真实公网复现，见 gaps「真实公网冒烟结果」）。不采用「按魔数嗅探是否仍需解压」的做法：那要靠猜测区分同一语义的两种正文，错误会落在解析而非请求层。Date/Author: 2026-11-16 / Codex。
-- 发行决定以桌面宿主的 `worker_launch` 和发行资源清单为准。宿主只启动随包 Deno 和 `resources/worker-ts/` 中的入口，缺少运行资源会报告 `WORKER_RUNTIME_UNAVAILABLE`。Python 参考实现保留在开发环境。
+- 发行决定以桌面宿主的 `worker_launch` 和发行资源清单为准。宿主只启动随包 Deno 和 `resources/worker-ts/` 中的入口，缺少运行资源会报告 `WORKER_RUNTIME_UNAVAILABLE`。重写期间使用的 Python 参考实现可从提交 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 查阅。
 - Decision: `--allow-run` 暂不按程序名收窄，接受整条 `--allow-run`。Rationale: `APP_YTDLP_PATH` 可以指向任意绝对路径，按名收窄需要在宿主侧解析后再注入白名单，而漏掉一个程序在生产里表现为下载/转码失败；worker 本身是随包签名的可信代码，stdin 请求已有闭集校验。收窄列为打包前的硬化项。Date/Author: 2026-11-16 / Codex.
 - Decision: 停止支持 macOS Intel，发布目标收窄为 Windows x64 与 macOS Apple Silicon。Rationale: `onnxruntime-node@1.29.0` 不提供 `darwin/x64` 二进制，维持 Intel 需要换用 napi-v3 的 `1.20.1` 并长期并行两套版本策略，还要为 Intel 维护独立的 Python 运行时与安装包；产品不为一个已停止供货的架构承担这份维护成本。发行工作流、macOS 验收工作流、构建脚本的 target 闭集、`make-macos-dmg.sh` 与 Rust 资源标识同步删除 `macos-x64`，已有 Intel 用户停留在最后一个支持该平台的版本。Date/Author: 2026-11-16 / Codex.

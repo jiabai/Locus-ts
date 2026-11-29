@@ -41,7 +41,7 @@ flowchart LR
 | TypeScript worker | 解析请求，按任务类型调用来源识别、媒体处理、ASR、工作间工具和产物存储。 | [命令入口](../worker-ts/src/cli.ts) · [作业入口](../worker-ts/src/worker-service.ts) · [任务流程](../worker-ts/src/pipeline/) |
 | 本地任务库 | worker 写入任务清单和产物。Rust 为历史读取、编辑、导出和删除提供经过校验的访问入口。 | [任务目录布局](../worker-ts/src/tasks/paths.ts) · [产物事务](../worker-ts/src/artifacts/task-transaction.ts) · [Rust 任务访问](../app/src-tauri/src/task_manifest.rs) |
 | 账号服务 | Fastify 处理邮箱登录、激活、权益和调用授权，通过 Prisma 访问私有 SQLite 数据库。 | [服务入口](../server/src/server.ts) · [HTTP 路由](../server/src/routes/) · [数据模型](../server/prisma/schema.prisma) |
-| 开发与发行 | Python worker 是开发期参考实现，用于生成跨语言测试基准。构建脚本为 Windows x64 和 macOS Apple Silicon 组装 Deno、TypeScript worker、原生依赖和媒体工具。 | [Python 参考实现](../worker/worker_core/) · [worker 组装](../scripts/build-worker-ts.mjs) · [安装包构建](../scripts/build-installer.mjs) |
+| 开发与发行 | 本地和 CI 直接读取仓库内的契约与固定样本。构建脚本为 Windows x64 和 macOS Apple Silicon 组装 Deno、TypeScript worker、原生依赖和媒体工具。 | [worker 测试样本](../worker-ts/tests/fixtures/) · [worker 组装](../scripts/build-worker-ts.mjs) · [安装包构建](../scripts/build-installer.mjs) |
 
 ## 从输入到本地笔记
 

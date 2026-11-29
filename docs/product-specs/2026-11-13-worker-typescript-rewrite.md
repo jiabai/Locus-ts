@@ -2,6 +2,8 @@
 
 本规格定义随包 TypeScript worker 的产品行为与发布验收要求。
 
+开发、构建和自动化验收须能在没有仓库 Python 源文件及其依赖配置的检出目录中运行。已冻结的协议、产物和识别参考结果作为独立输入保留。修改基准需要说明依据及差异，候选实现的输出不能充当独立参考。官方独立 yt-dlp 继续使用打包脚本规定的发行资产。
+
 ## 目标和范围
 
 新版作为全新桌面产品交付。随包 TypeScript worker 负责媒体处理、ASR、模型管理、网页笔记、任务存储、工作间工具、LLM 连接测试和存储校验。验收从全新安装开始。
@@ -29,7 +31,7 @@
 - 下载调用官方独立 yt-dlp 可执行文件：Windows 用 x64 发行文件，macOS 用 universal 发行文件。发行包按固定版本与官方 SHA-256 校验分发这两个文件，运行时禁止自动更新，也禁止回退到系统 Python 的 `yt_dlp` 模块。
 - 官方 PyInstaller 打包的可执行文件包含 GPLv3+ 许可代码，组合作品按 GPLv3+ 分发；发行包须随附许可文本与对应源码的获取方式。官方 zipimport 版与源码包只含 Unlicense / ISC / MIT 许可代码，不能满足 Windows 与 macOS 的独立运行要求，因此不作为发行资产。
 - 来源识别、三平台传输与字幕、失败、超时、取消、媒体归一化、ASR 与任务清单沿用现有流程；只处理公开或已授权来源，网络与隐私边界不变。下载命令参数、YouTube 失败分类、字幕解析、产物定位与下载编排按现有实现逐项复现；HTML5 实体表使用成熟的第三方库，发行包须随附该库许可文本。
-- URL 任务的 `task.json` 与现有 Python 清单逐字节一致：任务 id 为 `时间戳-平台-稳定 ID[-p分P]`，来源字段只写 `source_url` / `source_identity` / `platform`，不写 `source_kind`；规范 URL 不含分享 token，来源身份在写入与读回时都要重新验算。清单是宿主、Python 与 TypeScript 共读的状态，任何新增或改名的键都视为破坏性变更。
+- URL 任务的 `task.json` 与已提交的清单样本逐字节一致。任务 id 为 `时间戳-平台-稳定 ID[-p分P]`，来源字段只写 `source_url`、`source_identity` 和 `platform`。规范 URL 不含分享 token，写入与读回时均须重新验证来源身份。Rust 宿主与 TypeScript worker 共用此格式，新增字段或修改字段名均视为破坏性变更。
 - `--request-stdin` 已接通完整链路：请求解析 → 来源解析（直连 + 三平台短链）→ 建任务 → 官方独立 yt-dlp 下载 → 视频/音频校验与归一化 → 平台字幕或本地 ASR → 写文字稿与清单。宿主通过 `APP_YTDLP_PATH` 注入随包可执行文件；未注入时按平台在 `<项目根>/bin/` 下找 `yt-dlp.exe`（Windows）或 `yt-dlp_macos`（macOS），找不到即返回固定 `VIDEO_DOWNLOAD_FAILED`，不回退系统 Python。
 - 三平台 fallback 传输层全部接通：抖音走分享页 SSR 解析、bit_rate/探测候选、按大小去重排序、单候选续传重试、8 MB 档位进度与 3 次分享页重试；小红书走公开笔记页 `__INITIAL_STATE__` 解析、候选流九元组打分、主备地址有序下载与字幕轨下载；B 站走公开 API（`view` / `playurl`）、DASH 音视频轨选择、分片下载与 ffmpeg `-c copy` 合并，番剧、影视、课程与 DRM 内容明确拒绝。三者均由跨语言基准逐项验证。
 - 抖音按清晰度探测播放地址时，找到可用视频流就继续下载。如果所有档位均不可用，且至少一次请求收到 HTTP 429，桌面端提示请求受限、请稍后重试。其余没有可用视频流的情况沿用作品不可用提示。
@@ -39,8 +41,8 @@
 
 ## ASR 与验收
 
-桌面端通过 `onnxruntime-node` 执行 SenseVoice 和 FSMN VAD。Python 参考实现使用 `funasr_onnx`，两者共用模型权重与 VAD 文件。验收以 Python ONNX 实现作为质量和性能基线，逐项比对前端张量、CTC 解码结果与分段时间戳。参见[ASR 适配边界](../design-docs/2026-11-13-typescript-worker-asr-boundary.md)。
+桌面端通过 `onnxruntime-node` 执行 SenseVoice 和 FSMN VAD。现有识别基准由独立的 `funasr_onnx` 实现使用相同权重与 VAD 文件生成。日常验收读取已提交的参考结果，核对分段时间、字符错误率和逐平台文字。更新参考结果时保留模型与样本哈希、推理参数和独立实现的版本。参见[ASR 适配边界](../design-docs/2026-11-13-typescript-worker-asr-boundary.md)和[基准更新方法](../../scripts/asr-verification/README.md)。
 
-新实现必须验证长语音分块、句首丢词、跨停顿分段、时间戳、重复文本、无语音和纯音乐等情况。识别质量与性能使用同一固定语料、同一硬件和可复现的 Python ONNX 基线比较；验收全程自动化，自动参考文本须独立于候选生成，其结果是质量代理指标。无语音时沿用 `ASR_EMPTY_TRANSCRIPT` 失败语义，不写入虚构文字。具体门槛和执行方式以执行计划为准。
+更换识别实现时须验证长语音分块、句首丢词、跨停顿分段、时间戳、重复文本、无语音和纯音乐等情况。比较识别质量和性能时，应让候选实现与独立参考实现在相同硬件上处理相同的固定语料，保留可复核的原始输出。无语音时返回 `ASR_EMPTY_TRANSCRIPT`。具体验收要求见执行计划。
 
 发布前验证各受支持平台的打包应用、原生依赖、模型按需下载、本版任务读写、任务取消、异常恢复和工作间。安装包体积按 Windows x64 与 macOS Apple Silicon 的实际构建与现有版本对比记录，不能预先假定完全相等。

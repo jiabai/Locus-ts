@@ -7,19 +7,19 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const productionOwners = [
-  "worker/worker_core/asr_runtime/artifacts.py",
-  "worker/worker_core/summary_agent.py",
-  "worker/worker_core/topic_agent.py",
-  "worker/worker_core/dissection_agent.py",
+  "worker-ts/src/artifacts/transcript-artifacts.ts",
+  "worker-ts/src/ai/artifacts.ts",
+  "worker-ts/src/pipeline/insight-retry.ts",
+  "worker-ts/src/pipeline/draft-step.ts",
+  "worker-ts/src/pipeline/transcript-polish-step.ts",
+  "worker-ts/src/tasks/note-title-store.ts",
   "app/src-tauri/src/task_manifest/storage.rs",
   "app/src-tauri/src/transcript_detail/edit_storage.rs",
   "app/src-tauri/src/transcript_detail/segments.rs",
 ];
 
 const forbiddenWrites = [
-  /\.write_text\s*\(/,
-  /\.write_bytes\s*\(/,
-  /\.unlink\s*\(/,
+  /\b(?:writeFile|writeFileSync|createWriteStream|unlink|unlinkSync|rename|renameSync|rm|rmSync)\s*\(/,
   /\bfs::write\s*\(/,
   /\bFile::create\s*\(/,
   /\.truncate\s*\(\s*true\s*\)/,

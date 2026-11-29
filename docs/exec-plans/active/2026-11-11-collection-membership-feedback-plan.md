@@ -78,7 +78,7 @@ Decision: 原生验收使用真实数据副本与真实输入事件。 Rationale
 - `npm --prefix app test`
 - `npm --prefix app run lint`
 - `npm --prefix app run build`
-- `uv run python scripts/validate_agents_docs.py --level ERROR`
-- `uv run python scripts/validate_agents_docs.py --level WARN`
+- `node scripts/validate-agents-docs.mjs --level ERROR`
+- `node scripts/validate-agents-docs.mjs --level WARN`
 - `node work/collection-membership-native-acceptance.mjs`（需先启动 Vite 与带 `--remote-debugging-port=9222` 的原生窗口；证据写入 `work/collection-membership-native-acceptance.json`）
 - 人工回归（2026-11-11 已由上述脚本以真实指针与键盘输入完成）：在真实桌面窗口打开一个合集，添加一篇已有笔记，确认该笔记仍出现在侧栏「笔记」与 Notes 页；点击撤销，确认合集计数回到原值且笔记仍在笔记列表。

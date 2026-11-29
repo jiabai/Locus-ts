@@ -25,7 +25,7 @@ Paste a video or article link, or choose a local media file. Locus saves transcr
 > Licensed under **Apache-2.0**; the desktop client, worker, and server all live in this repository.
 
 > [!NOTE]
-> Desktop builds from this repository run `worker-ts/` on bundled Deno. The Python implementation in `worker/worker_core/` supplies reference outputs for development tests. Current builds support the `iic/SenseVoiceSmall-onnx` transcription model. Platform verification and outstanding release checks are tracked in the [worker plan](docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md).
+> Desktop builds run `worker-ts/` on bundled Deno and support the `iic/SenseVoiceSmall-onnx` transcription model. Worker tests use checked-in reference data. See the [worker plan](docs/exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md) for platform verification and outstanding release checks.
 
 | Source | How Locus creates the note |
 | --- | --- |
@@ -89,12 +89,11 @@ node scripts/build-installer.mjs --target windows-x64 --skip-tauri-build
 npm --prefix app run tauri:dev:fresh-worker
 ```
 
-For server checks, install its dependencies with `npm ci --prefix server`. For Python reference tests, run `uv sync --dev`. Select the checks for the changed modules using the [execution gates](docs/EXECUTION_GATES.md).
+For server checks, install its dependencies with `npm ci --prefix server`. The script and documentation checks use Node.js 24. Development, testing, and packaging do not require a separate Python installation. Select the checks for the changed modules using the [execution gates](docs/EXECUTION_GATES.md).
 
 ```powershell
-uv run python scripts/validate_agents_docs.py --level WARN
-uv run ruff check worker
-uv run pytest worker/tests
+node scripts/validate-agents-docs.mjs --level WARN
+node --test scripts/tests/*.test.mjs
 npm --prefix worker-ts run typecheck
 npm --prefix worker-ts test
 npm --prefix app test
@@ -113,7 +112,7 @@ After preparing runtime resources, build a Windows executable with `npm --prefix
 | --- | --- |
 | `app/` | Tauri + React + TypeScript desktop client |
 | `worker-ts/` | TypeScript worker that runs in released builds: download, media validation, ASR, and the Studio tools (summary, dissection, inspiration, draft) |
-| `worker/worker_core/` | Python baseline for cross-language goldens and development-time tests; not packaged |
+| `worker-ts/tests/fixtures/` | Reviewed reference data for worker requests, prompts, and generated artifacts |
 | `server/` | Fastify account, entitlement, and LLM-checkout service |
 | `contracts/` | Cross-language task and artifact contracts |
 | `deploy/` | Production runbook plus Nginx and systemd reference configs |

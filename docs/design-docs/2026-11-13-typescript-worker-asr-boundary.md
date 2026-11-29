@@ -1,6 +1,6 @@
 # TypeScript worker 的 ASR 适配边界
 
-桌面端使用 `worker-ts/src/asr/` 准备模型和转写音频。`worker-ts/src/artifacts/` 写入文字稿，`worker-ts/src/tasks/` 管理任务清单。Python ONNX 实现提供跨语言测试基准。参见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)和[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)。
+桌面端使用 `worker-ts/src/asr/` 准备模型和转写音频。`worker-ts/src/artifacts/` 写入文字稿，`worker-ts/src/tasks/` 管理任务清单。验收使用仓库内的音频、独立参考和逐平台基准。本文提到的 Python 文件与对照实验属于迁移记录。参见[产品规格](../product-specs/2026-11-13-worker-typescript-rewrite.md)、[执行计划](../exec-plans/active/2026-11-13-worker-typescript-rewrite-plan.md)和[ASR 验证说明](../../scripts/asr-verification/README.md)。
 
 ## 代码位置
 
@@ -25,14 +25,14 @@ TypeScript worker 只交付 `iic/SenseVoiceSmall-onnx`。任务流程通过稳�
 
 ## 转写接口
 
-沿用现有 `worker/worker_core/asr_runtime/types.py` 的 `Transcriber` 和 `Transcript` 语义，TypeScript 侧定义模型无关的 `Transcriber`：
+TypeScript 的 `Transcriber` 定义模型无关的转写接口。
 
 - 输入：任务准备阶段已经校验并归一化的本地音频路径，以及现有语言参数。当前媒体归一化格式为 16 kHz、单声道、PCM WAV，语言缺省值沿用 `Chinese`。当前模型适配器将中文映射为 `zh`、英文映射为 `en`，其他值映射为 `auto`；其他模型的语言映射由各自适配器处理。
 - 操作：`transcribe(audioPath, language)` 返回异步结果；适配器负责模型加载、语音分段、识别和模型输出清理。调用者不直接依赖 `onnxruntime-node` 类型、VAD 状态或模型张量。
 - 输出：`Transcript` 包含完整 `text`、`language` 和 `segments`；每段包含 `id`、`start_ms`、`end_ms`、`text`，`speaker` 在实际存在时可选。时间戳以源音频起点为零点、以毫秒计；段落按时间排序，时间范围必须有效且不超出音频。当前适配器沿用 `seg-0001` 起递增的编号格式与现有文本拼接行为。
 - 失败：无语音或没有有效文字使用现有 `ASR_EMPTY_TRANSCRIPT`；模型缺失、依赖缺失、加载或识别失败分别映射到既有对应错误。失败不得生成成功文字稿，模型文件损坏不得视为可用缓存。
 
-错误码沿用现有 Python 与 worker 契约，不新造码：
+worker 契约定义以下错误码。
 
 | 情况 | 码 |
 | --- | --- |
@@ -92,8 +92,7 @@ TypeScript worker 使用 `onnxruntime-node@1.29.0` 直接加载生产 `iic/Sense
 
 ## 模型准备
 
-`worker-ts/src/asr/model-download.ts` 的 `prepareModelCache` 是唯一的下载入口，语义对齐
-`worker/worker_core/model_download.py` 的 ONNX 分支：
+`worker-ts/src/asr/model-download.ts` 的 `prepareModelCache` 是唯一的下载入口。
 
 - **来源固定，完整性只认哈希。** Python 用 `modelscope` SDK 拉 `iic/SenseVoiceSmall-onnx`、
   VAD 仓库和 `iic/SenseVoiceSmall` 的 BPE 文件；TypeScript 不做 SDK 移植，直接请求 ModelScope
@@ -111,11 +110,8 @@ TypeScript worker 使用 `onnxruntime-node@1.29.0` 直接加载生产 `iic/Sense
   哈希不符且这次是续传时丢掉残片从零重下一次，全新下载仍不符才报
   `ASR_MODEL_ARCHIVE_INVALID`。
 - **失败语义。** 网络/HTTP/空间不足 → `ASR_MODEL_DOWNLOAD_FAILED`；下载内容不对 →
-  `ASR_MODEL_ARCHIVE_INVALID`。剩余空间要求 2 GiB，与 Python 同值：两侧判定不同会让「同一台
-  机器上 Python 能下、TypeScript 不能下」变成用户可见差异；`statfs` 不可用时放行，宁可让下载去撞
-  ENOSPC 也不要凭空拒绝。
-- **进度与取消沿用现有编码。** 事件码、状态、`current_file` 约束和 `message_args` 白名单与 Python
-  的 `MODEL_PROGRESS_REGISTRY` 逐项一致（`scripts/tests/asr-verification-assets.test.mjs` 比对），
+  `ASR_MODEL_ARCHIVE_INVALID`。下载前要求至少有 2 GiB 可用空间，若 `statfs` 无法查询空间则继续尝试下载。
+- **进度与取消沿用现有编码。** 事件码、状态、`current_file` 约束和 `message_args` 白名单由桌面契约定义，
   进度单调不减、按 100 ms / 1% 节流。取消以 `AbortSignal` 为输入，清掉 staging、不发
   `model.download.completed`、发出 `model.download.cancelled`，抛 `AbortError` 形状的错误而不是
   新造错误码——取消不是失败，宿主仍以终止进程树为准。

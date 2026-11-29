@@ -1,19 +1,9 @@
 #!/usr/bin/env node
 
-import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { defaultYtdlpVersion } from "./build-installer.mjs";
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const defaultRepoRoot = resolve(scriptDir, "..");
-
-const LOCKFILE_NAME = "uv.lock";
 const PYPI_URL = "https://pypi.org/pypi/yt-dlp/json";
-
-export function lockedVersionFromLockfile(text) {
-  const match = text.match(/^name = "yt-dlp"\r?\nversion = "([^"]+)"/m);
-  return match ? match[1] : null;
-}
 
 function numericParts(version) {
   return version.split(".").map((part) => {
@@ -54,14 +44,8 @@ export async function fetchLatestVersion(fetchImpl = fetch) {
   return version;
 }
 
-export async function checkDrift({ repoRoot = defaultRepoRoot, fetchImpl = fetch } = {}) {
-  const lockfilePath = resolve(repoRoot, LOCKFILE_NAME);
-  const lockfile = await readFile(lockfilePath, "utf8");
-  const locked = lockedVersionFromLockfile(lockfile);
-  if (locked === null) {
-    throw new Error(`No yt-dlp entry in ${lockfilePath}`);
-  }
-
+export async function checkDrift({ fetchImpl = fetch } = {}) {
+  const locked = defaultYtdlpVersion;
   const latest = await fetchLatestVersion(fetchImpl);
   return {
     locked,

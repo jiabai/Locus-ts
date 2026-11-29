@@ -11,21 +11,45 @@ import {
   emitStreamRetry,
   downloadDouyinVideo,
   downloadFirstAvailableCandidate,
+  SHARE_PAGE_ATTEMPTS, SHARE_PAGE_RETRY_DELAY_RANGE_SECONDS, SHARE_PAGE_RETRYABLE_ERROR_CODES,
+  STREAM_PROGRESS_EMIT_INTERVAL_BYTES, STREAM_PROGRESS_MAX_STEP,
   streamProgressEmitter,
 } from '../src/sources/douyin/fallback.ts';
 import {parseSharePageRouterData} from '../src/sources/douyin/page.ts';
 import {
   buildPlayUrl,
   collectStreamCandidates,
+  PLAY_QUALITIES,
   selectStreamCandidates,
 } from '../src/sources/douyin/streams.ts';
 import {extractAwemeId} from '../src/sources/douyin/source.ts';
+import {
+  DOUYIN_DOWNLOAD_CHUNK_BYTES, DOUYIN_NO_PROGRESS_TIMEOUT_SECONDS,
+  DOUYIN_STREAM_SOCKET_TIMEOUT_SECONDS, publicHeaders,
+} from '../src/sources/douyin/transport.ts';
 import {DouyinFallbackError} from '../src/sources/douyin/types.ts';
 
 const golden = JSON.parse(await readFile(
   new URL('./fixtures/douyin-golden.json', import.meta.url), 'utf8',
 ));
 const AWEME_ID = '7524373044106677544';
+
+test('public transport, stream ranking and retry budgets use the recorded values', () => {
+  const expected = golden.constants;
+  assert.equal(SHARE_PAGE_ATTEMPTS, expected.share_page_attempts);
+  assert.deepEqual(SHARE_PAGE_RETRY_DELAY_RANGE_SECONDS, expected.retry_delay_range);
+  // 发行版也会重试 HTTP 429。
+  assert.deepEqual([...SHARE_PAGE_RETRYABLE_ERROR_CODES].sort(),
+    [...expected.retryable_codes, 'DOUYIN_RATE_LIMITED'].sort());
+  assert.equal(STREAM_PROGRESS_EMIT_INTERVAL_BYTES, expected.progress_interval_bytes);
+  assert.equal(STREAM_PROGRESS_MAX_STEP, expected.progress_max_step);
+  assert.deepEqual(PLAY_QUALITIES, expected.play_qualities);
+  assert.equal(DOUYIN_DOWNLOAD_CHUNK_BYTES, 256 * 1024);
+  assert.equal(DOUYIN_NO_PROGRESS_TIMEOUT_SECONDS, 60);
+  assert.equal(DOUYIN_STREAM_SOCKET_TIMEOUT_SECONDS, 15);
+  assert.equal(publicHeaders().Referer, 'https://www.iesdouyin.com/');
+  assert.match(publicHeaders()['User-Agent'], /iPhone OS 16_5/);
+});
 
 class FakeHttpClient {
   #responses;

@@ -737,11 +737,10 @@ real macOS machine. No release should claim three-platform native acceptance unt
 
 ## Validation and Acceptance
 
-### Focused RED/GREEN commands
+### Focused checks for the desktop worker and diagnostics
 
 ```powershell
-uv run pytest worker\tests\test_contract.py worker\tests\test_diagnostic_events.py worker\tests\test_model_download.py worker\tests\test_cli.py -q
-uv run ruff check worker
+node --experimental-strip-types --test worker-ts/tests/model-download.test.mjs worker-ts/tests/protocol-events.test.mjs
 cargo test --manifest-path app\src-tauri\Cargo.toml diagnostics
 cargo test --manifest-path app\src-tauri\Cargo.toml worker_runtime::runner::tests
 cargo test --manifest-path app\src-tauri\Cargo.toml diagnostic_export
@@ -753,23 +752,20 @@ node --test scripts\tests\build-installer.test.mjs scripts\tests\tauri-dev-fresh
 
 ```powershell
 node --test scripts\tests\*.test.mjs
-uv run pytest worker\tests
-uv run ruff check worker
+npm --prefix worker-ts run typecheck
+npm --prefix worker-ts test
 cargo test --manifest-path app\src-tauri\Cargo.toml
 cargo fmt --manifest-path app\src-tauri\Cargo.toml -- --check
 npm --prefix app test
 npm --prefix app run lint
 npm --prefix app run build
-python scripts\validate_agents_docs.py --level WARN
-node --input-type=module -e "import { prepareFreshWorkerResource } from './scripts/tauri-dev-fresh-worker.mjs'; await prepareFreshWorkerResource();"
-git diff --no-index -- worker\frameq_worker app\src-tauri\resources\worker\frameq_worker
+node scripts/validate-agents-docs.mjs --level WARN
 git diff --check
 ```
 
-The recursive worker comparison uses exit code 0 as equality. If `git diff --no-index` returns 1,
-inspect and correct the mirror before continuing; do not treat it as a harmless diff.
+For an installer check, assemble the current worker using the target-specific instructions in the [desktop quick start](../../../README.md#quick-start).
 
-### Automated acceptance assertions
+### Automated acceptance assertions for the original v8 implementation
 
 - Global desktop-worker contract is exactly v8 in canonical JSON, Python, Rust, TypeScript tests,
   installer scripts, and packaged worker; process-video remains v3 and local-media remains v4.

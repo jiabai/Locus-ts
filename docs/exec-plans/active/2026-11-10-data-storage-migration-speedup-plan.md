@@ -53,7 +53,7 @@
 - `data_storage` 现有验收测试全绿（`tests.rs`、`merge_reading_tests.rs`、`data_storage_validation.rs`）。
 - 新增并行化测试：乱序完成下进度汇总与最终 state 一致；cancel 竞态下无文件泄漏。
 - 真实迁移端到端（本机，非模拟）：迁移一个含 outputs + 模型 + runtime 的真实库，记录迁移前后耗时对比与 `recheck` 结果；源目录保留、字节级比对抽样通过。
-- 文档治理：`uv run python scripts/validate_agents_docs.py --level ERROR`。
+- 文档治理使用 `node scripts/validate-agents-docs.mjs --level ERROR`。
 
 ## 决策记录
 

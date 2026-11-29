@@ -199,9 +199,8 @@ impl WorkerLane {
             &safe_start_log_detail(operation, &command),
         );
 
-        // 发行包只带 TypeScript worker：用随包 Deno 启动时，四件资产缺一都是打包缺陷，
-        // 按运行时缺失明确失败，而不是交给 Deno 在模块解析时报一个看不懂的错误。
-        // 测试夹具用其它程序（例如 Python 孤儿进程夹具）时不受这条约束。
+        // 随包 Deno 启动前检查 TypeScript worker 资源，缺失时报告运行时错误。
+        // 进程树测试单独启动 Node 子进程。
         if command.program == crate::bundled_deno_path(&paths.resource_dir)
             && !crate::worker_ts_available(&paths.resource_dir)
         {

@@ -180,4 +180,4 @@ FrameQ 应复用现有小红书页面解析和 HTTP transport，在同一次 not
 - 已验证技术方案：[`2026-08-23-xiaohongshu-platform-subtitle-direct-extraction.md`](../design-docs/2026-08-23-xiaohongshu-platform-subtitle-direct-extraction.md)
 - 四条公开样本的实际字幕探针记录位于 `docs/references/2026-08-21-*` 和 `docs/references/2026-08-22-*`。
 - 现有字幕优先转写边界：[`2026-06-16-douyin-video-transcription-client.md`](2026-06-16-douyin-video-transcription-client.md) 中的 YouTube/Bilibili Subtitle-First Transcript Source 章节。
-- Python 参考实现见[小红书视频下载器](../../worker/worker_core/xiaohongshu_fallback.py)。
+- 退役前的小红书视频下载器可用 `git show 33eca211d8eaffb234edf5da2cf46f7776b4435c:worker/worker_core/xiaohongshu_fallback.py` 查阅。

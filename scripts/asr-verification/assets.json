@@ -10,7 +10,8 @@
     "note": "安装包锁定的 Deno 版本。门禁默认在 Node 下运行；用 Deno 复跑时须带这三个权限，缺 --allow-ffi 会在加载原生模块时失败。"
   },
   "models": {
-    "note": "模型文件与哈希的唯一事实来源是生产代码 worker-ts/src/asr/model-assets.ts，此处不再复制；守卫测试校验它与 worker_core/model_download.py 逐项一致。",
+    "note": "inventorySha256 固定已复核的模型清单。按相对路径排序，用换行符连接每个 path=sha256，对 UTF-8 字节计算 SHA-256，末尾无换行。",
+    "inventorySha256": "663dc6e3908b3393fd6061ef2c31bf799d5c375743065d1478e1dca8486a6d99",
     "pinnedBy": "worker-ts/src/asr/model-assets.ts"
   }
 }

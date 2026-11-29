@@ -166,7 +166,6 @@ fn webpage_transaction_publishes_manifest_last_and_recovers_shared_journal() {
 }
 
 #[test]
-#[ignore = "Runs real Python and Rust child processes; requires the installed worker Python environment"]
 fn webpage_cross_language_journals_recover_real_process_interruptions() {
     const CHILD_TASK: &str = "APP_STORAGE_TEST_TASK_DIR";
     let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
@@ -176,27 +175,27 @@ fn webpage_cross_language_journals_recover_real_process_interruptions() {
         super::transaction::interrupt_article_commit_for_test(&task);
         unreachable!();
     }
-    let python = std::env::var_os("APP_STORAGE_TEST_PYTHON").map(PathBuf::from)
-        .unwrap_or_else(|| project.join(if cfg!(windows) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" }));
-    let helper = project.join("worker/tests/helpers/web_storage_interop.py");
+    let helper = "worker-ts/tests/helpers/web-storage-interop.mjs";
     let root = output_root();
     let task = write_task(&root, "web-interop", &manifest("web-interop"));
     let original_text = fs::read(task.join("article/article.txt")).unwrap();
     let original_markdown = fs::read(task.join("article/article.md")).unwrap();
-    let interrupted = std::process::Command::new(&python).arg(&helper).arg("interrupted").arg(&task)
-        .env("PYTHONPATH", project.join("worker")).current_dir(&project).output().unwrap();
+    let interrupted = std::process::Command::new("node").arg("--experimental-strip-types")
+        .arg(helper).arg("interrupted").arg(task.strip_prefix(&project).unwrap())
+        .current_dir(&project).output().unwrap();
     assert_eq!(interrupted.status.code(), Some(73), "{}", String::from_utf8_lossy(&interrupted.stderr));
-    assert_eq!(fs::read(task.join("article/article.txt")).unwrap(), b"Python article revision\n");
+    assert_eq!(fs::read(task.join("article/article.txt")).unwrap(), b"TypeScript article revision\n");
     assert_eq!(super::recover_task_artifacts(&task).unwrap(), super::transaction::RecoveryOutcome::RolledBack);
     assert_eq!(fs::read(task.join("article/article.txt")).unwrap(), original_text);
     assert_eq!(fs::read(task.join("article/article.md")).unwrap(), original_markdown);
     let interrupted = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "task_manifest::web_tests::webpage_cross_language_journals_recover_real_process_interruptions", "--ignored", "--nocapture"])
+        .args(["--exact", "task_manifest::web_tests::webpage_cross_language_journals_recover_real_process_interruptions", "--nocapture"])
         .env(CHILD_TASK, &task).current_dir(&project).output().unwrap();
     assert_eq!(interrupted.status.code(), Some(74), "{}", String::from_utf8_lossy(&interrupted.stderr));
     assert_eq!(fs::read(task.join("article/article.txt")).unwrap(), b"Rust article revision\n");
-    let recovered = std::process::Command::new(&python).arg(helper).arg("recover").arg(&task)
-        .env("PYTHONPATH", project.join("worker")).current_dir(project).output().unwrap();
+    let recovered = std::process::Command::new("node").arg("--experimental-strip-types")
+        .arg(helper).arg("recover").arg(task.strip_prefix(&project).unwrap())
+        .current_dir(&project).output().unwrap();
     assert!(recovered.status.success(), "{}", String::from_utf8_lossy(&recovered.stderr));
     assert_eq!(String::from_utf8(recovered.stdout).unwrap().trim(), "rolled_back");
     assert_eq!(fs::read(task.join("article/article.txt")).unwrap(), original_text);

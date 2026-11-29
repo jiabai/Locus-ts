@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  ALLOWED_DESTINATIONS, ARTIFACT_KEY_BY_RELATIVE_PATH, INTERNAL_PARENTS,
+  JOURNAL_FILE_NAME, SCHEMA_VERSION,
+} from "../../worker-ts/src/artifacts/task-transaction.ts";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -10,7 +14,7 @@ async function read(relativePath) {
   return readFile(resolve(repositoryRoot, relativePath), "utf8");
 }
 
-// The worker (Python) writes the journal and the desktop (Rust) recovers it, so
+// The worker writes the journal and the desktop recovers it, so
 // the two languages must accept the same closed destination set. Each language
 // asserts equality against this contract in its own test suite; this file is the
 // only one that sees all three, so it owns the contract's internal consistency.
@@ -58,14 +62,17 @@ test("transaction contract destinations are internally consistent", async () => 
   );
 });
 
-test("transaction contract is closed and mirrored by Python and Rust", async () => {
+test("transaction contract is closed and mirrored by the worker and desktop", async () => {
   const contract = JSON.parse(
     await read("contracts/task-artifact-transaction-v1.json"),
   );
-  const python = await read("worker/worker_core/task_transaction.py");
   const rust = await read("app/src-tauri/src/task_manifest/transaction.rs");
 
   assert.equal(contract.contractVersion, 1);
+  assert.equal(SCHEMA_VERSION, contract.contractVersion);
+  assert.equal(JOURNAL_FILE_NAME, contract.journalFileName);
+  assert.deepEqual(ARTIFACT_KEY_BY_RELATIVE_PATH, contract.artifactKeysByDestination);
+  assert.deepEqual([...INTERNAL_PARENTS].sort(), [...contract.internalParents].sort());
   assert.equal(contract.journal.additionalProperties, false);
   assert.equal(contract.entry.additionalProperties, false);
   assert.deepEqual(contract.journal.states, ["prepared", "committed"]);
@@ -79,7 +86,6 @@ test("transaction contract is closed and mirrored by Python and Rust", async () 
     ...contract.journal.requiredFields,
     ...contract.entry.requiredFields,
   ]) {
-    assert.ok(python.includes(value), `Python transaction owner is missing ${value}`);
     assert.ok(rust.includes(value), `Rust transaction owner is missing ${value}`);
   }
 
@@ -92,23 +98,6 @@ test("transaction contract is closed and mirrored by Python and Rust", async () 
     return match[1];
   };
   const stringsIn = (text) => [...text.matchAll(/"([^"]+)"/g)].map((entry) => entry[1]);
-  const pythonAllowed = [
-    ...[
-      ...block(
-        python,
-        /MappingProxyType\(([\s\S]*?)\n\)/,
-        "Python artifact mapping",
-      ).matchAll(/"([^"]+)":\s*"[^"]+"/g),
-    ].map((entry) => entry[1]),
-    ...stringsIn(
-      block(
-        python,
-        /_NON_ARTIFACT_DESTINATIONS = \(([\s\S]*?)\n\)/,
-        "Python non-artifact",
-      ),
-    ),
-    block(python, /_MANIFEST_DESTINATION = "([^"]+)"/, "Python manifest destination"),
-  ];
   const rustAllowed = stringsIn(
     block(
       rust,
@@ -118,9 +107,9 @@ test("transaction contract is closed and mirrored by Python and Rust", async () 
   );
 
   assert.deepEqual(
-    [...pythonAllowed].sort(),
+    [...ALLOWED_DESTINATIONS].sort(),
     [...contract.allowedDestinations].sort(),
-    "Python destination set must equal the contract",
+    "worker destination set must equal the contract",
   );
   assert.deepEqual(
     [...rustAllowed].sort(),

@@ -10,7 +10,7 @@
 
 ## 1. 背景
 
-FrameQ 当前所有平台都固定走"下载视频 → 抽 16k 单声道 wav → SenseVoice/Qwen ASR → AI 整理"流程（见 [`worker/frameq_worker/pipeline.py`](file:///d:/Github/FrameQ/worker/frameq_worker/pipeline.py) `run_worker_pipeline`）。代码库内全文搜索 `subtitle` / `caption` / `srt` / `vtt` 均无命中，确认从未尝试复用平台/上传者提供的字幕轨。
+FrameQ 当前所有平台都固定走"下载视频 → 抽 16k 单声道 wav → SenseVoice/Qwen ASR → AI 整理"流程（见 `worker/frameq_worker/pipeline.py` `run_worker_pipeline`）。代码库内全文搜索 `subtitle` / `caption` / `srt` / `vtt` 均无命中，确认从未尝试复用平台/上传者提供的字幕轨。
 
 YouTube 与 Bilibili 等大量视频自带字幕（人工或自动生成）。在 ASR 之前探测一次字幕，命中即可跳过一段 3–8 分钟的本地推理，是当前最直接的"提升速度"路径。
 
@@ -46,7 +46,7 @@ Douyin 与小红书的公开分享页基本不暴露字幕轨，命中概率极�
 
 ## 4. 流水线改动点
 
-### 4.1 yt-dlp 命令（[`media.py:107-128`](file:///d:/Github/FrameQ/worker/frameq_worker/media.py#L107-L128)）
+### 4.1 yt-dlp 命令（`media.py:107-128`）
 
 在 `build_ytdlp_command` 中新增平台限定的字幕参数集合，只在 YouTube 和 Bilibili URL 命中时插入到对应 `yt-dlp` 命令的 URL 参数之前；Douyin、小红书和其他通用下载路径不追加字幕参数。
 
@@ -67,7 +67,7 @@ Douyin 与小红书的公开分享页基本不暴露字幕轨，命中概率极�
 - 不使用 `--convert-subs srt`：字幕是加速项，不应让字幕格式转换失败影响视频下载成败；worker 直接解析 `yt-dlp` 原生落地的 `.vtt` / `.srt`。
 - 字幕文件实际写到 `TaskPaths.download_dir`，即 `cache/tasks/<task_id>/download/<id>.<lang>.srt` / `.vtt`；大小通常 < 100KB。
 
-### 4.2 字幕探测步骤（插入 [`pipeline.py:302-313`](file:///d:/Github/FrameQ/worker/frameq_worker/pipeline.py#L302-L313) 之间）
+### 4.2 字幕探测步骤（插入 `pipeline.py:302-313` 之间）
 
 位置：抽完音频、加载 ASR 模型之前。
 
@@ -108,7 +108,7 @@ v1 不做润色、纠错、语义重写、字幕与 ASR 校对合并，也不尝
 
 ### 4.4 transcript writer 与 Markdown 元数据
 
-当前 [`asr.write_transcript_files`](file:///d:/Github/FrameQ/worker/frameq_worker/asr.py#L337-L389) 虽然名字像通用写稿函数，但实际要求 `model` 参数，并在 [`_format_transcript_markdown`](file:///d:/Github/FrameQ/worker/frameq_worker/asr.py#L633-L645) 中固定写入 `- Model: {model}`。字幕命中时不得直接复用这个 ASR 语义 writer，否则会把平台字幕误标为 SenseVoice/Qwen ASR 结果。
+当前 `asr.write_transcript_files` 虽然名字像通用写稿函数，但实际要求 `model` 参数，并在 `_format_transcript_markdown` 中固定写入 `- Model: {model}`。字幕命中时不得直接复用这个 ASR 语义 writer，否则会把平台字幕误标为 SenseVoice/Qwen ASR 结果。
 
 决策：
 
@@ -199,7 +199,7 @@ ASR 路径的 Markdown：
 
 `ProcessResult` 增加可选 `transcript` 元数据字段，`run_asr_transcript_step`、字幕探测成功路径、`run_insight_generation_step` 和 `result_with_task` 都必须透传该字段，避免 AI 整理完成后 `finalize_task_result` 写 manifest 时丢失来源。`generate_insights=false` 的早返回分支会重新构造 `ProcessResult(status=COMPLETED, text=...)`，实现时必须同时复制 `transcript=transcript_result.transcript`，不能只保留正文。同步更新 `contracts/desktop-worker-contract.json`、Rust `ProcessVideoResult`、TS `WorkerResult`、history item 类型和 `cached_process_result_from_manifest`，让新任务完成后和历史任务恢复时都能读取同一份 `transcript` 元数据。
 
-### 4.5 task manifest（[`task_store.py:223-244`](file:///d:/Github/FrameQ/worker/frameq_worker/task_store.py#L223-L244)）
+### 4.5 task manifest（`task_store.py:223-244`）
 
 manifest 升级到 `schema_version: 2`。顶层 `model` 字段继续保留，表示当前任务配置的本地 ASR 兜底模型；本次文字稿的实际来源和实际引擎由新增 `transcript` 对象表达。读取旧 `schema_version: 1` task manifest 时，可将缺失的 `transcript` 视为 `{"source": "asr", "language": null, "engine": <model>}`，保证已生成任务仍可恢复。
 

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {createServer} from "node:http";
+import {once} from "node:events";
 import {fileURLToPath} from "node:url";
 import test from "node:test";
 
@@ -15,10 +17,35 @@ import {
   WRITE_TODOS_TOOL_SPEC,
 } from "../src/ai/workspace/planning.ts";
 import {injectSystemBlock} from "../src/ai/workspace/system-block.ts";
-import {mcpResultToText} from "../src/ai/workspace/mcp-client.ts";
+import {mcpResultToText, resolveAnysearchConfig} from "../src/ai/workspace/mcp-client.ts";
 
 const fixture = JSON.parse(await readFile(new URL("./fixtures/draft-golden.json", import.meta.url), "utf8"));
 const skillsRoot = fileURLToPath(new URL("../skills/", import.meta.url));
+
+test("draft retrieval uses the configured local credentials or the authenticated checkout", async (t) => {
+  const local = {ANYSEARCH_MCP_URL: "https://local.example/mcp", ANYSEARCH_API_KEY: "local-test"};
+  assert.deepEqual(await resolveAnysearchConfig(local), {
+    url: "https://local.example/mcp", apiKey: "local-test",
+  });
+
+  const requests = [];
+  const server = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    requests.push([request.method, request.url, request.headers.authorization, Buffer.concat(chunks).toString()]);
+    response.writeHead(200, {"Content-Type": "application/json"});
+    response.end(JSON.stringify({mcp_url: "https://managed.example/mcp", api_key: "managed-test"}));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const config = await resolveAnysearchConfig({
+    ...local, APP_ANYSEARCH_SOURCE: "server", APP_ANYSEARCH_SESSION_TOKEN: "session-test",
+    APP_ANYSEARCH_CHECKOUT_URL: `http://127.0.0.1:${server.address().port}/checkout`,
+  });
+  assert.deepEqual(requests, [["POST", "/checkout", "Bearer session-test", "{}"]]);
+  assert.deepEqual(config, {url: "https://managed.example/mcp", apiKey: "managed-test"});
+});
 
 test("the packaged skill loads with Python's exact frontmatter description and body", async () => {
   const skills = await loadSkills(skillsRoot);

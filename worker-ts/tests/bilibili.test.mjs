@@ -10,20 +10,41 @@ import {SafeDownloadError} from '../src/download-reliability.ts';
 import {downloadFirstAvailableUrl, mergeDashFiles} from '../src/sources/bilibili/artifacts.ts';
 import {downloadBilibiliVideo} from '../src/sources/bilibili/fallback.ts';
 import {
+  BILIBILI_API_BASE_URL,
   buildPlayurlUrl,
   buildVideoInfoUrl,
   parsePlayurlResponse,
   parseViewResponse,
   selectDashStreamPair,
 } from '../src/sources/bilibili/playback.ts';
-import {parseBilibiliInput} from '../src/sources/bilibili/source.ts';
-import {decodeResponseBody} from '../src/sources/bilibili/transport.ts';
+import {BILIBILI_MAX_REDIRECT_DEPTH, parseBilibiliInput} from '../src/sources/bilibili/source.ts';
+import {
+  apiHeaders, BILIBILI_DESKTOP_USER_AGENT, BILIBILI_DOWNLOAD_CHUNK_BYTES,
+  BILIBILI_MAX_RESPONSE_BYTES, BILIBILI_MAX_STREAM_BYTES, BILIBILI_NO_PROGRESS_TIMEOUT_SECONDS,
+  decodeResponseBody, pageHeaders,
+} from '../src/sources/bilibili/transport.ts';
 import {BilibiliFallbackError} from '../src/sources/bilibili/types.ts';
 import {toPosixPath} from '../src/tasks/paths.ts';
 
 const golden = JSON.parse(await readFile(
   new URL('./fixtures/bilibili-golden.json', import.meta.url), 'utf8',
 ));
+
+test('public API and transport limits match the recorded distribution', () => {
+  assert.deepEqual({
+    api_base: BILIBILI_API_BASE_URL,
+    max_response_bytes: BILIBILI_MAX_RESPONSE_BYTES,
+    max_stream_bytes: BILIBILI_MAX_STREAM_BYTES,
+    redirect_depth: BILIBILI_MAX_REDIRECT_DEPTH,
+    desktop_user_agent: BILIBILI_DESKTOP_USER_AGENT,
+  }, golden.constants);
+  assert.equal(BILIBILI_DOWNLOAD_CHUNK_BYTES, 256 * 1024);
+  assert.equal(BILIBILI_NO_PROGRESS_TIMEOUT_SECONDS, 120);
+  assert.equal(pageHeaders().Connection, 'keep-alive');
+  assert.equal(apiHeaders().Origin, 'https://www.bilibili.com');
+  assert.equal(apiHeaders().Referer, 'https://www.bilibili.com/');
+  assert.equal(apiHeaders()['Accept-Encoding'], 'gzip, deflate, br');
+});
 
 class FakeClient {
   #responses;

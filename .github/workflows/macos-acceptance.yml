@@ -44,15 +44,6 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Setup uv
-        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
-
-      - name: Setup Python 3.12 for real process tests
-        id: process-python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
       - name: Install frontend dependencies
         run: npm ci --prefix app
 
@@ -67,7 +58,6 @@ jobs:
       - name: Run native macOS Rust acceptance
         env:
           RUST_BACKTRACE: "1"
-          APP_PROCESS_TEST_PYTHON: ${{ steps.process-python.outputs.python-path }}
         run: cargo test --manifest-path app/src-tauri/Cargo.toml --target ${{ matrix.target }}
 
       - name: Confirm required runtime archives are configured
@@ -93,7 +83,6 @@ jobs:
       - name: Extract, save and reopen real static and dynamic pages
         env:
           RUST_BACKTRACE: "1"
-          APP_PROCESS_TEST_PYTHON: ${{ steps.process-python.outputs.python-path }}
         run: >-
           cargo test --manifest-path app/src-tauri/Cargo.toml --target ${{ matrix.target }}
           real_system_webview_static_and_dynamic_notes_are_saved_and_reopened -- --ignored --nocapture

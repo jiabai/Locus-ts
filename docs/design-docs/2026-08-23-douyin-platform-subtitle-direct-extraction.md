@@ -66,7 +66,7 @@ note.video.mediaV2
 | `videoInfoRes` / `item_list` / `play_addr` | 均不存在 |
 | 现有页面解析器 | 按设计抛出“分享页没有 videoInfoRes” |
 
-调查时使用的 Python 参考实现见 [`source.py`](../../worker/worker_core/douyin/source.py)、[`page.py`](../../worker/worker_core/douyin/page.py) 和 [`douyin_fallback.py`](../../worker/worker_core/douyin_fallback.py)。
+调查时的 Python 实现位于 `worker/worker_core/douyin/{source,page}.py` 和 `worker/worker_core/douyin_fallback.py`。退役前的源码可从提交 `33eca211d8eaffb234edf5da2cf46f7776b4435c` 查阅。
 
 ### 3.2 公开 HTTP 入口
 
@@ -156,4 +156,4 @@ return find_subtitle_transcript(path)
 - 抖音现有 fallback 参考：[`easydownload-douyin-fallback.md`](../references/easydownload-douyin-fallback.md)
 - 抖音 fallback 模块边界：[`2026-07-20-douyin-fallback-module-split.md`](2026-07-20-douyin-fallback-module-split.md)
 - 小红书已验证字幕方案：[`2026-08-23-xiaohongshu-platform-subtitle-direct-extraction.md`](2026-08-23-xiaohongshu-platform-subtitle-direct-extraction.md)
-- 字幕解析器见 [TypeScript 桌面实现](../../worker-ts/src/media/subtitles.ts)和 [Python 参考实现](../../worker/worker_core/subtitles.py)。
+- 桌面字幕解析器处理 SRT 和 VTT 文本。[TypeScript 实现](../../worker-ts/src/media/subtitles.ts)

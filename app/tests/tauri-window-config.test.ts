@@ -42,7 +42,7 @@ const desktopReleaseWorkflowPath = resolve(
   import.meta.dirname,
   "../../.github/workflows/desktop-release.yml",
 );
-const workerManifestPath = resolve(import.meta.dirname, "../../pyproject.toml");
+const workerManifestPath = resolve(import.meta.dirname, "../../worker-ts/package.json");
 
 describe("Tauri desktop window configuration", () => {
   test("uses the custom macOS-style app chrome instead of the native titlebar", () => {
@@ -301,34 +301,11 @@ describe("Tauri desktop window configuration", () => {
     expect(script).not.toContain("MODEL_VERSION.txt");
   });
 
-  test("installer release manifest keeps the pytorch family in an extra, not base deps", () => {
-    const manifest = readFileSync(workerManifestPath, "utf8");
-    const projectDependencies = manifest.match(/dependencies = \[([\s\S]*?)\]\s*\n/)?.[1] ?? "";
-    const pytorchExtra = manifest.match(/pytorch = \[([\s\S]*?)\]/)?.[1] ?? "";
-
-    expect(projectDependencies).not.toContain("qwen");
-    expect(manifest).not.toContain("qwen-asr");
-    // PyTorch 族的运行时全部移到 pytorch extra，包内基础依赖不含它们。
-    // 断言用带引号的形式，避免撞上注释里的文字。
-    expect(pytorchExtra).toContain('"funasr>=1.2.7"');
-    expect(pytorchExtra).toContain('"torch==2.2.2');
-    expect(pytorchExtra).toContain('"torch>=2.10.0');
-    expect(pytorchExtra).toContain('"torchaudio==2.2.2');
-    expect(pytorchExtra).toContain('"torchaudio>=2.10.0');
-    expect(projectDependencies).not.toContain('"funasr>=1.2.7"');
-    expect(projectDependencies).not.toContain('"torch==2.2.2');
-    expect(projectDependencies).not.toContain('"torch>=2.10.0');
-    expect(projectDependencies).not.toContain('"torchaudio==2.2.2');
-    expect(projectDependencies).not.toContain('"torchaudio>=2.10.0');
-    expect(projectDependencies).toContain("numpy<2");
-    expect(projectDependencies).toContain("funasr-onnx==0.4.2");
-    expect(projectDependencies).toContain("platform_machine == 'x86_64'");
-    // macOS Intel pins numba/llvmlite to the last releases with prebuilt x86_64
-    // wheels, so pip never source-builds llvmlite (which needs LLVM). 两条路径
-    // 都会用到 numba（librosa），pin 留在基础依赖里保证两侧版本一致。
-    expect(projectDependencies).toContain("llvmlite==0.45.1");
-    expect(projectDependencies).toContain("numba==0.62.1");
-    expect(projectDependencies).toContain("cryptography<49");
+  test("the packaged worker pins its ONNX inference dependency", () => {
+    const { dependencies } = JSON.parse(readFileSync(workerManifestPath, "utf8"));
+    expect(dependencies["onnxruntime-node"]).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(dependencies).not.toHaveProperty("torch");
+    expect(dependencies).not.toHaveProperty("torchaudio");
   });
 
   test("installer script fails when external build commands fail", () => {

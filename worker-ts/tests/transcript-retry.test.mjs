@@ -8,6 +8,7 @@ import test from "node:test";
 import { LLM_CHECKOUT_REQUEST_ID_ENV } from "../src/ai/config.ts";
 import { sourceTranscriptSha256 } from "../src/ai/index.ts";
 import { writeTranscriptFiles } from "../src/artifacts/transcript-artifacts.ts";
+import { ALLOWED_DESTINATIONS } from "../src/artifacts/task-transaction.ts";
 import { runTranscriptPolishStep } from "../src/pipeline/transcript-polish-step.ts";
 import { runInsightRetryPipeline } from "../src/pipeline/insight-retry.ts";
 import {
@@ -99,6 +100,8 @@ function fakeRunner(result = POLISHED) {
 
 test("a successful retry writes both polished artifacts and never touches the official transcript", async (t) => {
   const { store, paths, taskId, officialBody } = await makeTask(t, { extras: true });
+  assert.ok(!ALLOWED_DESTINATIONS.includes("transcript/polished.txt"));
+  assert.ok(!ALLOWED_DESTINATIONS.includes("transcript/polished.meta.json"));
   const before = await readFile(paths.transcriptTxtPath);
   const events = [];
   const seenEnviron = [];
@@ -182,25 +185,29 @@ test("a failing polish step writes partial_completed into the manifest and keeps
   assert.equal(await readFile(paths.transcriptPolishedTxtPath, "utf8").catch(() => null), null);
 });
 
-test("the seven polish failure codes match the Python step", async (t) => {
+test("the seven polish failures preserve the desktop error codes, messages and stage", async (t) => {
   const { paths, officialBody } = await makeTask(t);
   const base = { paths, environ: {} };
 
   const missing = await makeTask(t);
   await rm(missing.paths.transcriptTxtPath);
-  assert.equal((await runTranscriptPolishStep({ ...base, paths: missing.paths })).error.code,
-    "TRANSCRIPT_TEXT_NOT_FOUND");
+  const missingResult = await runTranscriptPolishStep({ ...base, paths: missing.paths });
+  assert.deepEqual(missingResult.error, {code: "TRANSCRIPT_TEXT_NOT_FOUND",
+    message: "Official transcript text could not be read.", stage: "insights_generating"});
 
   const empty = await makeTask(t);
   await writeFile(empty.paths.transcriptTxtPath, "   \n", "utf8");
-  assert.equal((await runTranscriptPolishStep({ ...base, paths: empty.paths })).error.code,
-    "POLISH_EMPTY_TRANSCRIPT");
+  const emptyInput = await runTranscriptPolishStep({ ...base, paths: empty.paths });
+  assert.deepEqual(emptyInput.error, {code: "POLISH_EMPTY_TRANSCRIPT",
+    message: "Official transcript text is empty.", stage: "insights_generating"});
 
   const linked = await makeTask(t);
-  assert.equal((await runTranscriptPolishStep({
+  const wrongPath = await runTranscriptPolishStep({
     ...base,
     paths: { ...linked.paths, transcriptTxtPath: join(linked.paths.aiDir, "other.txt") },
-  })).error.code, "TRANSCRIPT_TEXT_PATH_INVALID");
+  });
+  assert.deepEqual(wrongPath.error, {code: "TRANSCRIPT_TEXT_PATH_INVALID",
+    message: "Official transcript.txt is required for transcript polishing.", stage: "insights_generating"});
 
   const tooLong = await makeTask(t);
   await writeFile(tooLong.paths.transcriptTxtPath, "甲".repeat(50_000), "utf8");
@@ -218,11 +225,13 @@ test("the seven polish failure codes match the Python step", async (t) => {
   const { calls: failedCalls, runner: failingRunner } = fakeRunner(new Error("boom"));
   const failed = await runTranscriptPolishStep({ ...base, polishRunner: failingRunner });
   assert.equal(failed.error.code, "POLISH_FAILED");
+  assert.equal(failed.error.message, "Transcript polishing failed.");
   assert.equal(failed.text, officialBody);
   assert.equal(failedCalls.length, 1);
 
   const emptyResult = await runTranscriptPolishStep({ ...base, polishRunner: fakeRunner("   ").runner });
   assert.equal(emptyResult.error.code, "POLISH_LLM_EMPTY_RESULT");
+  assert.equal(emptyResult.error.message, "Transcript polishing returned an empty result.");
 
   const unwritable = await makeTask(t);
   const writeFailed = await runTranscriptPolishStep({
@@ -235,6 +244,7 @@ test("the seven polish failure codes match the Python step", async (t) => {
     },
   });
   assert.equal(writeFailed.error.code, "POLISH_ARTIFACT_WRITE_FAILED");
+  assert.equal(writeFailed.error.message, "Polished transcript could not be stored safely.");
 });
 
 test("runner receives trimmed body and the same chunks used for the length guard", async (t) => {

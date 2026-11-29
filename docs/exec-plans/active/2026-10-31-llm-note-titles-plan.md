@@ -108,11 +108,11 @@ Steps:
 
 ## Validation
 
-- Run focused Python checks for actual title validation, prompt sampling, manifest compatibility, preservation, and atomic storage. Run `uv run ruff check worker` and `uv run pytest worker/tests` after focused checks pass.
+- Run `node --experimental-strip-types --test worker-ts/tests/note-title.test.mjs worker-ts/tests/title-retry.test.mjs` for title validation, prompt sampling and persistence. Run `npm --prefix worker-ts run typecheck` and `npm --prefix worker-ts test` for the full worker checks.
 - Run focused Rust title/manifest/history/protocol checks, then `cargo test --manifest-path app/src-tauri/Cargo.toml -- --test-threads=1` with the process permissions required by the existing watchdog tests.
 - Run focused frontend decoding/state/component checks, then `npm --prefix app test`, `npm --prefix app run lint`, and `npm --prefix app run build`.
-- Since contracts and script-read sources change, run `node --test scripts/tests/*.test.mjs` and Python script tests with temporary/cache output under the ignored workspace `build/` directory.
-- Run `python scripts/validate_agents_docs.py --level ERROR` and `git diff --check`.
+- Since contracts and script-read sources change, run `node --test scripts/tests/*.test.mjs`.
+- Run `node scripts/validate-agents-docs.mjs --level ERROR` and `git diff --check`.
 - Rebuild using `npm --prefix app run tauri -- build --no-bundle` and verify real URL/local-media processing, one-call title output, restart persistence, cancellation after transcript completion, and all title surfaces. Use the configured real provider for cloud behavior; record actual account Credits before/after. Never replace unavailable external verification with a fake provider result.
 - Update `docs/ARCHITECTURE.md` and `docs/SECURITY.md` to state the approved title call, direct-supplier transcript sample, and unchanged account-server privacy boundary. Record verification results in this plan before completion.
 

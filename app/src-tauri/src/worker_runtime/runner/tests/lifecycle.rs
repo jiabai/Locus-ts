@@ -305,10 +305,11 @@ fn stdout_reader_panic_finishes_lane_and_returns_fixed_protocol_error() {
 
 fn web_orphan_request(paths: &crate::RuntimePaths, mode: &str) -> WorkerRunRequest {
     let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let python = std::env::var_os("APP_PROCESS_TEST_PYTHON").map(std::path::PathBuf::from)
-        .map(|path| path.canonicalize().unwrap_or(path))
-        .unwrap_or_else(|| repository.join(if cfg!(windows) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" }));
-    assert!(python.is_absolute() && python.is_file(), "A real absolute Python executable is required");
+    let node = std::process::Command::new("node")
+        .args(["-p", "process.execPath"]).output().expect("locate Node.js");
+    assert!(node.status.success());
+    let program = std::path::PathBuf::from(String::from_utf8(node.stdout).unwrap().trim());
+    assert!(program.is_absolute() && program.is_file());
     let mut env = Vec::new();
     for name in ["SYSTEMROOT", "WINDIR", "SYSTEMDRIVE"] {
         if let Ok(value) = std::env::var(name) { env.push((name.into(), value)); }
@@ -316,8 +317,11 @@ fn web_orphan_request(paths: &crate::RuntimePaths, mode: &str) -> WorkerRunReque
     WorkerRunRequest {
         operation: WorkerOperation::ProcessWebPage,
         command: WorkerCommandSpec {
-            program: python,
-            args: vec!["-I".into(), "-B".into(), repository.join("worker/tests/fixtures/web_worker_orphan.py").to_string_lossy().into_owned(), mode.into(), paths.user_data_dir.join("tree.json").to_string_lossy().into_owned()],
+            program,
+            args: vec![
+                repository.join("app/src-tauri/test-support/web-worker-orphan.mjs").to_string_lossy().into_owned(),
+                mode.into(), paths.user_data_dir.join("tree.json").to_string_lossy().into_owned(),
+            ],
             stdin_payload: Some("start".into()), env, clear_env: true, env_remove: Vec::new(),
             current_dir: paths.user_data_dir.clone(),
         },

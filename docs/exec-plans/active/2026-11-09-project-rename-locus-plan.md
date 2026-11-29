@@ -31,11 +31,10 @@ The de-branding pass must land before the brand switch. If the brand is replaced
 
 - `git grep -i "frameq"` returns only the external identities listed in the spec.
 - `git grep -i "影问"` returns nothing.
-- `uv run ruff check worker`, `uv run pytest worker/tests`, `npm --prefix app test`, `npm --prefix app run build`,
+- `npm --prefix worker-ts run typecheck`, `npm --prefix worker-ts test`, `npm --prefix app test`, `npm --prefix app run build`,
   `npm --prefix server test`, `npm --prefix server run build`, `cargo test --manifest-path app/src-tauri/Cargo.toml`,
-  `node --test scripts/tests/*.test.mjs`, `uv run python -m pytest scripts/tests`,
-  `uv run python scripts/validate_agents_docs.py --level WARN`, `git diff --check`.
-- The contract three-way check: run `uv run pytest worker/tests/test_task_transaction.py`, the Rust `task_manifest` tests and `node --test scripts/tests/*.test.mjs` in the same pass, since a one-sided artifact-name change makes journal recovery reject whole journals silently.
+  `node --test scripts/tests/*.test.mjs`, `node scripts/validate-agents-docs.mjs --level WARN`, `git diff --check`.
+- Run `node --experimental-strip-types --test worker-ts/tests/task-transaction.test.mjs`, the Rust `task_manifest` tests and the script suite together. Both journal readers must recognize the same artifact names to recover an interrupted transaction.
 - `npm --prefix app run tauri -- build --no-bundle`, launch the binary, confirm the app opens with the new data directory and reads a fresh task.
 - Compile the generated `installer.nsi` locally to confirm the NSIS macros still assemble.
 
