@@ -1152,6 +1152,10 @@
 
 ## 已完成
 
+- [x] 2026-12-02 02:04:36（北京时间）更新 Locus `v0.6.2` 的 Windows x64 安装包。此次安装包由修复提交 `d4988b5` 构建，默认使用 `https://locus.8xf.pro` 登录，并接受 `APP_SERVER_BASE_URL` 覆盖。✅ 已核对原下载链接、安装包版本与 Git 标签。标签仍指向首次发布的 `01e8194`。[GitHub Release](https://github.com/jiabai/Locus-ts/releases/tag/v0.6.2) · [修复源码](https://github.com/jiabai/Locus-ts/commit/d4988b5db2900663687da108c5cbc11ca6afaabf) · [发布说明](docs/releases/v0.6.2.md)
+  - 已从原下载链接匿名下载全部 128,071,909 字节，SHA-256 为 `ba1deb24ec63438acd2a9c565e86c8b2fa153749298f5ebacc8e350c09a64957`，与本地安装包和 GitHub 附件摘要一致。旧附件标为「此前版本（归档）」。新包离线转写 12 秒样本，58 个字符与 Windows 参考文本一致。
+  - Rust 测试 568 项通过、26 项按仓库设置跳过，脚本与契约测试 121 项通过。真实邮箱验证码登录和全新 Windows 系统交互安装尚待验证。
+
 - [x] 2026-11-30 00:30:15（北京时间）发布 Locus `v0.6.2` Windows x64 安装包。标签指向构建提交 `01e8194`，安装包共 128,066,337 字节。✅ 下载文件的 SHA-256 与 GitHub 附件记录一致，发布正文已与仓库说明逐段核对。[GitHub Release](https://github.com/jiabai/Locus-ts/releases/tag/v0.6.2) · [Windows 构建](https://github.com/jiabai/Locus-ts/actions/runs/46281324266) · [发布说明](docs/releases/v0.6.2.md)
   - 安装程序和应用程序的版本均为 `0.6.2`。包内 Deno、FFmpeg、ffprobe 和 yt-dlp 均能启动，ONNX CPU 推理从包内加载七个原生模块。使用已有模型离线转写 12 秒 WAV，生成的 58 个字符与 Windows 参考文本一致。
   - 本地 121 项脚本与契约测试全部通过。构建提交的 Script CI 和 Native ProcessSupervisor 均已通过。全新 Windows 系统的交互式安装流程尚待验证。
