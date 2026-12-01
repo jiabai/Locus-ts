@@ -10,6 +10,7 @@ use crate::brand::PRODUCT_NAME;
 
 const ACCOUNT_SESSION_FILE_NAME: &str = "session.json";
 const ACCOUNT_PENDING_STATE_FILE_NAME: &str = "pending_auth_state.txt";
+const DEFAULT_SERVER_BASE_URL: &str = "https://locus.8xf.pro";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AuthCallback {
@@ -296,15 +297,17 @@ fn account_pending_state_path(paths: &RuntimePaths) -> std::path::PathBuf {
     account_auth_dir(paths).join(ACCOUNT_PENDING_STATE_FILE_NAME)
 }
 
-/// 账号服务地址只来自 `APP_SERVER_BASE_URL`。本仓库与已下线的生产服务不再绑定，
-/// 未配置时所有账号与云端额度调用都按 `ACCOUNT_SERVER_NOT_CONFIGURED` 失败。
-pub(crate) fn server_base_url() -> String {
-    std::env::var("APP_SERVER_BASE_URL")
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_default()
+fn server_base_url() -> String {
+    let configured = std::env::var("APP_SERVER_BASE_URL").ok();
+    resolve_server_base_url(configured.as_deref()).to_owned()
+}
+
+fn resolve_server_base_url(configured: Option<&str>) -> &str {
+    configured
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(DEFAULT_SERVER_BASE_URL)
         .trim_end_matches('/')
-        .to_string()
 }
 
 fn require_server_base_url() -> Result<String, String> {
@@ -313,11 +316,6 @@ fn require_server_base_url() -> Result<String, String> {
         return Err("ACCOUNT_SERVER_NOT_CONFIGURED".to_string());
     }
     Ok(base)
-}
-
-#[cfg(test)]
-pub(crate) fn account_server_not_configured_code() -> &'static str {
-    "ACCOUNT_SERVER_NOT_CONFIGURED"
 }
 
 fn generate_auth_state() -> String {
@@ -661,7 +659,7 @@ fn extract_retry_at_from_value(value: Option<&serde_json::Value>) -> Option<Stri
 mod tests {
     use super::{
         account_status_view_from_server, build_activation_request_url, guest_account_status,
-        request_activation_code_from_server, request_activation_code_with_session,
+        request_activation_code_from_server, request_activation_code_with_session, resolve_server_base_url,
         validate_activation_request_locale, ActivationCodeRequestError, ServerAccountStatus,
     };
     use crate::brand::PRODUCT_NAME;
@@ -671,6 +669,21 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::mpsc;
     use std::thread;
+
+    #[test]
+    fn server_base_url_uses_production_for_missing_or_blank_configuration() {
+        for configured in [None, Some(""), Some(" \t ")] {
+            assert_eq!(resolve_server_base_url(configured), "https://locus.8xf.pro");
+        }
+    }
+
+    #[test]
+    fn server_base_url_preserves_the_configured_host_and_path() {
+        assert_eq!(
+            resolve_server_base_url(Some(" http://127.0.0.1:8787/accounts/ ")),
+            "http://127.0.0.1:8787/accounts"
+        );
+    }
 
     #[test]
     fn account_status_view_preserves_separate_processing_and_ai_gates() {

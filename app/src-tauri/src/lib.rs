@@ -201,8 +201,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::account::{
-        account_server_not_configured_code, build_activation_redeem_url, build_auth_login_url,
-        parse_auth_callback_url, server_base_url, AuthCallback,
+        build_activation_redeem_url, build_auth_login_url, parse_auth_callback_url, AuthCallback,
     };
     use super::path_to_env_string;
     #[cfg(all(debug_assertions, windows))]
@@ -227,26 +226,6 @@ mod tests {
     #[test]
     fn debug_builds_do_not_register_deep_links_during_startup() {
         assert!(!register_deep_links_on_startup());
-    }
-
-    #[test]
-    fn server_base_url_requires_explicit_configuration_and_allows_override() {
-        let original = std::env::var("APP_SERVER_BASE_URL").ok();
-        std::env::remove_var("APP_SERVER_BASE_URL");
-
-        assert_eq!(server_base_url(), "");
-        assert_eq!(
-            account_server_not_configured_code(),
-            "ACCOUNT_SERVER_NOT_CONFIGURED"
-        );
-
-        std::env::set_var("APP_SERVER_BASE_URL", "http://127.0.0.1:8787/");
-
-        assert_eq!(server_base_url(), "http://127.0.0.1:8787");
-        match original {
-            Some(value) => std::env::set_var("APP_SERVER_BASE_URL", value),
-            None => std::env::remove_var("APP_SERVER_BASE_URL"),
-        }
     }
 
     #[test]
